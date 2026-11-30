@@ -12,6 +12,8 @@ versions follow [Semantic Versioning](https://semver.org).
 - `tickets_download` assistant tool: an attachment's contents, as text for text files
   and base64 for anything else. `tickets_get` now lists attachments with their id,
   type, size, uploader and date, instead of only their names.
+- The board refreshes when a ticket is filed from the widget on the same page; it used to
+  show the new ticket only after a reload.
 
 ## [0.2.0] - 2026-11-27
 

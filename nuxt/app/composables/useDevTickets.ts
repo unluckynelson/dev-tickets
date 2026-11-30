@@ -69,6 +69,9 @@ export function useDevTickets() {
   // Where the board lives. DevTicketBoard sets it from its `base-path`, so links
   // from the widget, the bell and the ticket links all agree with the host's route.
   const basePath = useState('devtickets.basePath', () => boardPath)
+  // Bumped when a ticket changes outside the board (a report from the widget), so a
+  // board on screen refetches. The board's own edits refresh it directly.
+  const boardVersion = useState('devtickets.boardVersion', () => 0)
   // One shared timer for the whole app, however many components mount this.
   const timer = useState<ReturnType<typeof setInterval> | null>('devtickets.timer', () => null)
 
@@ -141,6 +144,11 @@ export function useDevTickets() {
       clearInterval(timer.value)
       timer.value = null
     }
+  }
+
+  /** Tell a mounted board to refetch. */
+  function boardChanged() {
+    boardVersion.value++
   }
 
   async function createTicket(input: NewTicket): Promise<BoardIssue> {
@@ -276,6 +284,8 @@ export function useDevTickets() {
     prefix,
     unreadCount,
     basePath,
+    boardVersion,
+    boardChanged,
     ticketPath,
     attachmentUrl,
     loadConfig,

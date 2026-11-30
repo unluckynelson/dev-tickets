@@ -19,7 +19,9 @@ const props = withDefaults(defineProps<{
   title?: string
 }>(), { basePath: '', title: 'Dev tickets' })
 
-const { config, loadConfig, fetchBoard, moveTicket, basePath: sharedBase, ticketPath } = useDevTickets()
+const {
+  config, loadConfig, fetchBoard, moveTicket, basePath: sharedBase, ticketPath, boardVersion,
+} = useDevTickets()
 if (props.basePath) sharedBase.value = props.basePath
 
 const route = useRoute()
@@ -94,6 +96,9 @@ async function quietRefresh() {
     // The board keeps what it had; the Refresh button is there.
   }
 }
+
+// A ticket filed from the widget while the board is on screen.
+watch(boardVersion, () => { if (allowed.value) quietRefresh() })
 
 function laneById(id: string): BoardLane | null {
   return board.value?.lanes.find(lane => lane.id === id) ?? null

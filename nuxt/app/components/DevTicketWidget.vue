@@ -22,7 +22,9 @@ const props = withDefaults(defineProps<{
   newTab?: boolean
 }>(), { autoTitle: true, newTab: false })
 
-const { config, available, loadConfig, createTicket, uploadAttachments, ticketPath } = useDevTickets()
+const {
+  config, available, loadConfig, createTicket, uploadAttachments, ticketPath, boardChanged,
+} = useDevTickets()
 
 const visible = ref(false)
 const saving = ref(false)
@@ -123,6 +125,8 @@ async function submit() {
       }
     }
     created.value = ticket
+    // After the uploads, so the card arrives with its screenshot as its cover.
+    boardChanged()
   }
   catch (e) {
     error.value = errorText(e)
