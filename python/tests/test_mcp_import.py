@@ -6,4 +6,4 @@ from dev_tickets.mcp import register_tools
 
 
 def test_registering_assistant_tools_needs_no_database():
-    assert len(register_tools(lambda *a: None)) == 8
+    assert len(register_tools(lambda *a: None)) == 10

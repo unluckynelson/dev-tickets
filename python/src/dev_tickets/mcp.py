@@ -15,15 +15,19 @@ for the model; a host should return it to the model as a tool error.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import functools
+import mimetypes
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from django.core.files.base import ContentFile
 from django.db.models import Q
 
 from . import service, states
-from .models import DevTicket, TicketLabel, TicketRelation
+from .models import DevTicket, TicketAttachment, TicketLabel, TicketRelation
 from .notify import summary
 from .permissions import access_required
 from .service import KEEP, TicketError, display_name
@@ -125,7 +129,17 @@ def ticket_detail(t: DevTicket) -> dict:
         "followers": sorted(
             display_name(s.person) for s in t.subscriptions.select_related("person")
         ),
-        "attachments": [a.name for a in t.attachments.all()],
+        "attachments": [
+            {
+                "id": str(a.pk),
+                "name": a.name,
+                "content_type": a.content_type or None,
+                "size": a.size,
+                "uploaded_by": display_name(a.uploaded_by) or None,
+                "at": a.created_at.isoformat(),
+            }
+            for a in t.attachments.select_related("uploaded_by")
+        ],
     }
 
 
@@ -255,6 +269,65 @@ def comment(user, ticket, body) -> dict:
     return ticket_detail(row)
 
 
+@dataclass(frozen=True)
+class _Sized:
+    """Just enough of an upload for `service.check_upload_size`."""
+
+    size: int
+
+
+def attach(user, ticket, filename, content_base64, content_type=None) -> dict:
+    access_required(user)
+    row = service.ticket_or_refuse(ticket)
+    name = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not name:
+        raise TicketError("filename must name the file, e.g. screenshot.png.")
+    text = "".join(str(content_base64 or "").split())
+    # Refuse an oversized file before decoding it: base64 is 4 characters per 3 bytes.
+    service.check_upload_size(_Sized(len(text) * 3 // 4 - text[-2:].count("=")))
+    try:
+        data = base64.b64decode(text, validate=True)
+    except (binascii.Error, ValueError):
+        raise TicketError("content_base64 is not valid base64.") from None
+    if not data:
+        raise TicketError("The file is empty.")
+    upload = ContentFile(data, name=name)
+    upload.content_type = content_type or mimetypes.guess_type(name)[0] or ""
+    service.add_attachment(row, user, upload)
+    return ticket_detail(row)
+
+
+# Returned as text when they decode as UTF-8; everything else as base64.
+TEXT_TYPES = {"application/json", "application/xml", "application/x-yaml", "application/yaml"}
+
+
+def download(user, attachment) -> dict:
+    access_required(user)
+    row = (
+        TicketAttachment.objects.filter(pk=attachment).select_related("ticket").first()
+        if str(attachment).isdigit()
+        else None
+    )
+    if row is None or not row.file:
+        raise TicketError(f"No attachment {attachment}; tickets_get lists a ticket's attachments.")
+    with row.file.open("rb") as f:
+        data = f.read()
+    shown = {
+        "attachment": str(row.pk),
+        "ticket": row.ticket.identifier,
+        "name": row.name,
+        "content_type": row.content_type or None,
+        "size": len(data),
+    }
+    kind = (row.content_type or "").split(";")[0].strip().lower()
+    if kind.startswith("text/") or kind in TEXT_TYPES:
+        try:
+            return {**shown, "text": data.decode("utf-8")}
+        except UnicodeDecodeError:
+            pass
+    return {**shown, "content_base64": base64.b64encode(data).decode("ascii")}
+
+
 def link(user, ticket, other, kind) -> dict:
     access_required(user)
     row = service.ticket_or_refuse(ticket)
@@ -301,7 +374,8 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "get",
-        "One ticket in full: description, comments, history, links and followers.",
+        "One ticket in full: description, comments, history, links, followers and "
+        "attachments (fetch one's contents with tickets_download).",
         _schema({"ticket": TICKET}, ("ticket",)),
         get_ticket,
     ),
@@ -345,6 +419,26 @@ TOOLS: tuple[Tool, ...] = (
         ),
         comment,
         read_only=False,
+    ),
+    Tool(
+        "attach",
+        "Attach a file (a screenshot, log, PDF, ...) to a ticket as the signed-in user. "
+        "Send the file's bytes base64-encoded. Everyone following is told.",
+        _schema({
+            "ticket": TICKET,
+            "filename": _string("The file's name with its extension, e.g. screenshot.png."),
+            "content_base64": _string("The file's contents, base64-encoded."),
+            "content_type": _string("MIME type; guessed from filename when omitted."),
+        }, ("ticket", "filename", "content_base64")),  # fmt: skip
+        attach,
+        read_only=False,
+    ),
+    Tool(
+        "download",
+        "One attachment's contents, by its id from tickets_get: text files as text, "
+        "anything else (images, PDFs, ...) base64-encoded.",
+        _schema({"attachment": _string("The attachment's id.")}, ("attachment",)),
+        download,
     ),
     Tool(
         "link",

@@ -6,6 +6,13 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- `tickets_attach` assistant tool: attach a file to a ticket, sent base64-encoded. It
+  goes through the same size limit, history entry and notifications as an upload from
+  the board.
+- `tickets_download` assistant tool: an attachment's contents, as text for text files
+  and base64 for anything else. `tickets_get` now lists attachments with their id,
+  type, size, uploader and date, instead of only their names.
+
 ## [0.2.0] - 2026-11-27
 
 - Licensed MIT (was undecided), for both packages.

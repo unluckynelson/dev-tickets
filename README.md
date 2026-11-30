@@ -52,7 +52,7 @@ Dev Tickets stays inside the app:
 | **Notifications** | A bell in your header. Reporter, assignee and commenters follow a ticket automatically, and anyone can follow or unfollow. Each person can switch email on or off. |
 | **Email digest** | Anything still unread after 2 minutes goes out as one email, so someone with the app open gets no mail at all. A run of changes arrives as one message, not ten. |
 | **Attachments** | Images and PDFs open inline; anything else downloads, so an uploaded HTML or SVG file can never run script on your domain. Up to 15 MB each. |
-| **AI assistant tools (MCP)** | `tickets_list`, `tickets_get`, `tickets_create`, `tickets_update`, `tickets_comment`, `tickets_link`, `tickets_unlink`, `tickets_team`. Claude, ChatGPT and other assistants can triage and update tickets. |
+| **AI assistant tools (MCP)** | `tickets_list`, `tickets_get`, `tickets_create`, `tickets_update`, `tickets_comment`, `tickets_attach`, `tickets_download`, `tickets_link`, `tickets_unlink`, `tickets_team`. Claude, ChatGPT and other assistants can triage and update tickets. |
 | **Shared across environments** | Run one *hub*, and dev, staging and production all file into the same board over an API (see [One board for every environment](#one-board-for-every-environment)). |
 
 ## Screenshots
@@ -467,10 +467,12 @@ register_tools(my_mcp_server, prefix="tickets_")
 | --- | --- |
 | `tickets_team` | Who can hold a ticket, and the states, priorities and labels. |
 | `tickets_list` | Search and filter. |
-| `tickets_get` | One ticket in full: description, comments, history, links, followers. |
+| `tickets_get` | One ticket in full: description, comments, history, links, followers, attachments. |
 | `tickets_create` | File a ticket. |
 | `tickets_update` | State, priority, assignee, labels, title, description. |
 | `tickets_comment` | Reply on a ticket. |
+| `tickets_attach` | Attach a file (base64), within `MAX_ATTACHMENT_MB`. |
+| `tickets_download` | One attachment's contents: text as text, anything else base64. |
 | `tickets_link` / `tickets_unlink` | Related, blocks, duplicate of. |
 
 In client mode `register_tools` refuses (`ImproperlyConfigured`): the tickets live on the

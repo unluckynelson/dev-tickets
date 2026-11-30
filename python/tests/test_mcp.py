@@ -1,11 +1,14 @@
 """The assistant tools, registered the way a host's MCP server would take them."""
 
+import base64
+
 import pytest
 from django.core.exceptions import PermissionDenied
 
 from dev_tickets import people, service
 from dev_tickets.mcp import TOOLS, register_tools
-from dev_tickets.models import TicketNotification
+from dev_tickets.models import TicketAttachment, TicketNotification
+from tests.conftest import PNG
 
 pytestmark = pytest.mark.django_db
 
@@ -26,7 +29,7 @@ def server():
 def test_every_tool_is_registered_with_the_prefix(server):
     assert set(server) == {
         "tickets_team", "tickets_list", "tickets_get", "tickets_create", "tickets_update",
-        "tickets_comment", "tickets_link", "tickets_unlink",
+        "tickets_comment", "tickets_attach", "tickets_download", "tickets_link", "tickets_unlink",
     }  # fmt: skip
 
 
@@ -87,3 +90,73 @@ def test_link_comment_and_unlink_round_trip(server, lead):
     assert commented["comments"][0]["body"] == "Waiting on APP-1"
     assert server["tickets_unlink"](lead, ticket="APP-2", other="APP-1")["links"] == []
     assert server["tickets_team"](lead)["prefix"] == "APP"
+
+
+def test_an_assistant_attaches_a_file_and_followers_hear(server, lead, dev):
+    service.create_ticket(user=lead, title="Clock photo blurry")
+    before = TicketNotification.objects.filter(person=people.for_user(lead)).count()
+    shown = server["tickets_attach"](
+        dev, ticket="APP-1", filename="shots/clock.png",
+        content_base64=base64.b64encode(PNG).decode(),
+    )  # fmt: skip
+    [listed] = shown["attachments"]
+    assert listed["name"] == "clock.png" and listed["uploaded_by"] == "Sam"
+    attachment = TicketAttachment.objects.get()
+    assert attachment.content_type == "image/png" and attachment.size == len(PNG)
+    assert attachment.uploaded_by == people.for_user(dev)
+    with attachment.file.open("rb") as f:
+        assert f.read() == PNG
+    assert TicketNotification.objects.filter(person=people.for_user(lead)).count() == before + 1
+
+
+def test_attach_refusals_are_worded_for_the_model(server, lead, settings):
+    service.create_ticket(user=lead, title="x")
+    with pytest.raises(service.TicketError, match="not valid base64"):
+        server["tickets_attach"](lead, ticket="APP-1", filename="a.txt", content_base64="%%%")
+    with pytest.raises(service.TicketError, match="empty"):
+        server["tickets_attach"](lead, ticket="APP-1", filename="a.txt", content_base64="")
+    with pytest.raises(service.TicketError, match="filename"):
+        server["tickets_attach"](lead, ticket="APP-1", filename=" ", content_base64="aGk=")
+    settings.DEV_TICKETS = {**settings.DEV_TICKETS, "MAX_ATTACHMENT_MB": 1}
+    big = base64.b64encode(b"x" * (1024 * 1024 + 1)).decode()
+    with pytest.raises(service.TicketError, match="too large"):
+        server["tickets_attach"](lead, ticket="APP-1", filename="a.bin", content_base64=big)
+    assert not TicketAttachment.objects.exists()
+
+
+def test_outsiders_cannot_attach(server, outsider, lead):
+    service.create_ticket(user=lead, title="Secret")
+    with pytest.raises(PermissionDenied):
+        server["tickets_attach"](outsider, ticket="APP-1", filename="a.txt", content_base64="aGk=")
+
+
+def test_an_assistant_downloads_what_tickets_get_lists(server, lead):
+    service.create_ticket(user=lead, title="Crash")
+    server["tickets_attach"](
+        lead, ticket="APP-1", filename="clock.png", content_base64=base64.b64encode(PNG).decode()
+    )
+    server["tickets_attach"](
+        lead, ticket="APP-1", filename="trace.log",
+        content_base64=base64.b64encode("Traceback é\n".encode()).decode(),
+        content_type="text/plain",
+    )  # fmt: skip
+    image, log = server["tickets_get"](lead, ticket="APP-1")["attachments"]
+
+    got = server["tickets_download"](lead, attachment=image["id"])
+    assert got["ticket"] == "APP-1" and got["content_type"] == "image/png"
+    assert base64.b64decode(got["content_base64"]) == PNG and "text" not in got
+
+    got = server["tickets_download"](lead, attachment=log["id"])
+    assert got["text"] == "Traceback é\n" and "content_base64" not in got
+
+
+def test_download_refusals(server, lead, outsider):
+    service.create_ticket(user=lead, title="Secret")
+    server["tickets_attach"](lead, ticket="APP-1", filename="a.txt", content_base64="aGk=")
+    attachment = server["tickets_get"](lead, ticket="APP-1")["attachments"][0]["id"]
+    with pytest.raises(PermissionDenied):
+        server["tickets_download"](outsider, attachment=attachment)
+    with pytest.raises(service.TicketError, match="No attachment"):
+        server["tickets_download"](lead, attachment="999")
+    with pytest.raises(service.TicketError, match="No attachment"):
+        server["tickets_download"](lead, attachment="nope")
