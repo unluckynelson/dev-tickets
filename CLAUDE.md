@@ -79,5 +79,6 @@ Each module starts with a docstring explaining its role and the reasons behind i
 
 ## Conventions
 
+- Work and commit directly on `main`; there is one maintainer and no PR flow. Don't create branches.
 - Commit subjects are plain sentences that describe the outcome, with no type prefixes (for example, "Registering assistant tools no longer reads the database").
 - Within a major version, migrations only add things, so that a hub can run ahead of its clients.
