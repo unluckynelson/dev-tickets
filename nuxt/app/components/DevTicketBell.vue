@@ -45,10 +45,12 @@ async function toggle(event: Event) {
   }
 }
 
-/** A row opens the ticket on the board; opening it marks its rows read. The
- *  popover is dismissed by hand: it is teleported out of the page being left. */
-function open() {
+/** A row opens the ticket on the board and marks its rows read there and then:
+ *  the board would too once the ticket loads, but not when that ticket is already
+ *  open. The popover is dismissed by hand: it is teleported out of the page being left. */
+function open(ticketId?: string) {
   panel.value?.hide()
+  if (ticketId) markSeen(ticketId).catch(() => {})
 }
 
 function when(iso: string): string {
@@ -106,10 +108,11 @@ function when(iso: string): string {
             v-for="n in feed.notifications"
             :key="n.id"
             class="item"
-            :class="{ unread: !n.read }"
+            :class="n.read ? 'read' : 'unread'"
           >
-            <NuxtLink :to="ticketPath(n.ticket.identifier)" class="item-main" @click="open">
+            <NuxtLink :to="ticketPath(n.ticket.identifier)" class="item-main" @click="open(n.ticket.id)">
               <span class="item-top">
+                <span v-if="!n.read" class="dot" role="img" aria-label="Unread" />
                 <span class="ident">{{ n.ticket.identifier }}</span>
                 <Tag :value="n.ticket.stateName" :severity="stateSeverity(n.ticket.stateType)" class="state" />
                 <span class="grow" />
@@ -125,7 +128,7 @@ function when(iso: string): string {
           <i class="pi pi-envelope" />
           <span>Emails {{ feed.emailUpdates ? 'on' : 'off' }}</span>
           <span class="grow" />
-          <NuxtLink :to="{ path: ticketPath(), query: { settings: 'notifications' } }" @click="open">Notification settings</NuxtLink>
+          <NuxtLink :to="{ path: ticketPath(), query: { settings: 'notifications' } }" @click="open()">Notification settings</NuxtLink>
         </footer>
       </div>
     </Popover>
@@ -190,19 +193,36 @@ function when(iso: string): string {
 .item:first-child {
   border-top: none;
 }
+/* Read rows stay in the list as history, so unread ones must stand out at a
+   glance: a tint of the primary colour (mixed, so it works in both themes), a dot
+   and a bold title. Read rows step back. Nothing sits outside the row, where the
+   panel's scroll area would clip it. */
 .item.unread {
-  /* A left rule rather than a filled row: it survives both themes without
-     needing a second colour, and reads as "new" beside the state tag. */
-  border-left: 3px solid var(--p-primary-color);
-  margin-left: -0.5rem;
-  padding-left: 0.5rem;
+  background: color-mix(in srgb, var(--p-primary-color) 9%, transparent);
+}
+.item.unread .item-title {
+  font-weight: 600;
+}
+.item.read .item-title,
+.item.read .ident {
+  color: var(--p-text-muted-color);
+}
+.item.read .state {
+  opacity: 0.6;
+}
+.dot {
+  background: var(--p-primary-color);
+  border-radius: 50%;
+  flex: none;
+  height: 0.5rem;
+  width: 0.5rem;
 }
 .item-main {
   color: inherit;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
-  padding: 0.6rem 0.15rem;
+  padding: 0.6rem 0.5rem;
   text-decoration: none;
 }
 .item-main:hover {

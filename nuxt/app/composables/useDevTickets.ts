@@ -77,6 +77,8 @@ export function useDevTickets() {
 
   const available = computed(() => !!config.value?.enabled)
   const prefix = computed(() => config.value?.prefix || 'DEV')
+  // Bumped by every mark, so a feed read that started before it is not applied.
+  const feedMarks = useState('devtickets.feedMarks', () => 0)
   const unreadCount = computed(() => feed.value?.unreadCount ?? 0)
 
   function ticketPath(identifier = ''): string {
@@ -103,8 +105,12 @@ export function useDevTickets() {
   async function loadFeed() {
     if (!available.value) return null
     loadingFeed.value = true
+    const asked = feedMarks.value
     try {
       const data = await graphql<{ devTickets: DevTicketFeed }>(FEED)
+      // Read before a mark that landed meanwhile: it would show those rows unread
+      // again. The mark already updated the feed; the next poll brings the rest.
+      if (asked !== feedMarks.value) return feed.value
       feed.value = data.devTickets
       return feed.value
     }
@@ -113,17 +119,24 @@ export function useDevTickets() {
     }
   }
 
-  /** Mark the bell read: everything, or one ticket's rows (opening it). */
+  /** Mark the bell read: everything, or one ticket's rows (opening it). The rows
+   *  turn read at once, before the server answers, so the bell never shows a
+   *  ticket you just opened as unread. */
   async function markSeen(id: string | null = null) {
+    feedMarks.value++
+    if (feed.value) {
+      for (const n of feed.value.notifications) {
+        if ((!id || n.ticket.id === id) && !n.read) {
+          n.read = true
+          feed.value.unreadCount = Math.max(0, feed.value.unreadCount - 1)
+        }
+      }
+    }
     const data = await graphql<{ markDevTicketsSeen: number }>(
       'mutation($id: String) { markDevTicketsSeen(id: $id) }', { id },
     )
-    if (feed.value) {
-      feed.value.unreadCount = data.markDevTicketsSeen
-      for (const n of feed.value.notifications) {
-        if (!id || n.ticket.id === id) n.read = true
-      }
-    }
+    feedMarks.value++
+    if (feed.value) feed.value.unreadCount = data.markDevTicketsSeen
   }
 
   async function setEmailUpdates(on: boolean) {

@@ -6,6 +6,12 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Clicking a row in the bell marks that ticket's updates read straight away, instead of
+  waiting for the board to load the ticket. They used to stay unread when the board
+  was not the page you landed on, or when a feed refresh came back after the click.
+- Unread rows in the bell stand out: a tinted row, a dot and a bold title, with read rows
+  dimmed. The old marker, a bar on the left edge, was clipped by the panel's scroll area.
+
 ## [0.4.1] - 2026-12-01
 
 - The board, and an open ticket, re-read themselves when you come back to the page (the
