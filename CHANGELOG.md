@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-01
+
 - The board, and an open ticket, re-read themselves when you come back to the page (the
   window regains focus or the tab becomes visible), so moves, new tickets and comments
   made meanwhile show without Refresh. At most once every 5 seconds, and never mid-drag.
