@@ -10,6 +10,7 @@
 // dialog -- the open ticket IS the route (<base-path>/APP-12), so a card is
 // shareable. Search, filters and sort are client-side (useDevTicketFilters).
 import { errorText, laneAccent } from '../lib/helpers'
+import { onReturn } from '../lib/onReturn'
 import type { BoardIssue, BoardLane, SettingsTab } from '../lib/types'
 
 const props = withDefaults(defineProps<{
@@ -99,6 +100,13 @@ async function quietRefresh() {
 
 // A ticket filed from the widget while the board is on screen.
 watch(boardVersion, () => { if (allowed.value) quietRefresh() })
+
+// Back to the page after a while away: teammates may have moved, filed or closed
+// tickets meanwhile. Not mid-drag or while a move is saving, which a refetch would
+// undo on screen; the move settles the card itself.
+onReturn(() => {
+  if (allowed.value && !dragging.value && !moving.value.size) quietRefresh()
+})
 
 function laneById(id: string): BoardLane | null {
   return board.value?.lanes.find(lane => lane.id === id) ?? null

@@ -7,6 +7,7 @@
 // change of lane, assignee, priority or labels also emits the new card, so the
 // board moves without a refetch. Opening a ticket marks its bell rows read.
 import { errorText } from '../lib/helpers'
+import { onReturn } from '../lib/onReturn'
 import type { BoardIssue, IssueDetail } from '../lib/types'
 
 const props = defineProps<{ issueId: string | null }>()
@@ -63,6 +64,13 @@ watch(
   },
   { immediate: true },
 )
+
+// Back to the page: re-read the open ticket in place, for comments and changes made
+// meanwhile. Drafts (a title, the description, a reply) are kept apart from it, so
+// nothing being typed is lost.
+onReturn(() => {
+  if (visible.value && props.issueId && detail.value && !saving.value) load(props.issueId, true)
+})
 
 /** Fold a card from the server into the open ticket, and tell the board. */
 function settle(card: BoardIssue) {
