@@ -1,5 +1,6 @@
-"""The Settings dialog's Connection section: this install's mode, the hub it uses as a
-client, and, as a hub, the keys other installs reach it with.
+"""The Settings dialog's Connection and AI sections: this install's mode, the hub it
+uses as a client, and, as a hub, the keys other installs reach it with; and the model
+that writes ticket titles (`ai.py`).
 
 Plain JSON views under `devtickets/settings/`, never the GraphQL endpoint: in client
 mode GraphQL is forwarded to the hub, and these must act on *this* install. Only a
@@ -19,7 +20,7 @@ from django.http import HttpRequest, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from . import client, conf, hub
+from . import ai, client, conf, hub
 from .models import HubClient, TrackerSettings
 from .permissions import can_configure
 
@@ -35,7 +36,7 @@ def _guarded(view):
         if not getattr(request.user, "is_authenticated", False):
             return _refuse("Authentication required.", 401)
         if not can_configure(request.user):
-            return _refuse("You may not change the dev-tickets connection.", 403)
+            return _refuse("You may not change these dev-tickets settings.", 403)
         return view(request, *args, **kwargs)
 
     wrapped.__name__ = view.__name__
@@ -205,3 +206,91 @@ def update_client(request: HttpRequest, pk: str) -> JsonResponse:
         row.revoked_at = timezone.now()
     row.save()
     return JsonResponse(_state())
+
+
+# --- AI titles ------------------------------------------------------------------
+
+AI_LOCKABLE = {"endpoint": "AI_ENDPOINT", "apiKey": "AI_API_KEY", "model": "AI_MODEL"}
+
+
+def _ai_state() -> dict:
+    key = str(conf.get("AI_API_KEY") or "")
+    return {
+        "ok": True,
+        "endpoint": str(conf.get("AI_ENDPOINT") or ""),
+        "model": str(conf.get("AI_MODEL") or ""),
+        "hasKey": bool(key),
+        # Enough to recognise a key by, never the key.
+        "keyHint": key[:6] if len(key) > 16 else "",
+        "enabled": ai.setup() is not None,
+        # Titles written in the app's own code (TITLE_GENERATOR) come first.
+        "hostGenerator": conf.get("TITLE_GENERATOR") not in (None, ""),
+        # A client files on the hub, so the hub's settings write its titles.
+        "client": conf.mode() == "client",
+        "locked": {field: conf.locked(name) for field, name in AI_LOCKABLE.items()},
+    }
+
+
+def _ai_resolve(data: dict) -> ai.Setup:
+    """What a setup would be: what was typed, else what is saved (a blank key field
+    keeps the saved key)."""
+
+    def typed(field: str) -> str:
+        return "" if conf.locked(AI_LOCKABLE[field]) else str(data.get(field) or "").strip()
+
+    return ai.Setup(
+        endpoint=typed("endpoint") or str(conf.get("AI_ENDPOINT") or ""),
+        key=typed("apiKey") or str(conf.get("AI_API_KEY") or ""),
+        model=typed("model") or str(conf.get("AI_MODEL") or ""),
+    )
+
+
+def _ai_problem(found: ai.Setup) -> str:
+    if not found.endpoint.startswith(("http://", "https://")):
+        return "Enter the provider's API address, starting with https:// (or http://)."
+    if not found.model:
+        return "Enter the model's name, e.g. gpt-4o-mini or gemini-2.5-flash."
+    return ""
+
+
+@require_http_methods(["GET", "POST"])
+@_guarded
+def ai_settings(request: HttpRequest) -> JsonResponse:
+    """GET: the AI section. POST: save it, after a test title, or with `off: true`
+    clear it (the description's first line is the title again)."""
+    if request.method == "GET":
+        return JsonResponse(_ai_state())
+    data = _body(request)
+    row = TrackerSettings.load()
+    if data.get("off"):
+        if not conf.locked("AI_ENDPOINT"):
+            row.ai_endpoint = ""
+        if not conf.locked("AI_API_KEY"):
+            row.ai_api_key = ""
+        if not conf.locked("AI_MODEL"):
+            row.ai_model = ""
+    else:
+        found = _ai_resolve(data)
+        if problem := _ai_problem(found):
+            return _refuse(problem)
+        tried = ai.probe(found)
+        if not tried["ok"]:
+            return _refuse(f"Not saved: {tried['message']}")
+        if not conf.locked("AI_ENDPOINT"):
+            row.ai_endpoint = found.endpoint[:500]
+        if not conf.locked("AI_API_KEY"):
+            row.ai_api_key = found.key[:500]
+        if not conf.locked("AI_MODEL"):
+            row.ai_model = found.model[:200]
+    row.save()
+    conf.clear_cache()
+    return JsonResponse(_ai_state())
+
+
+@require_http_methods(["POST"])
+@_guarded
+def test_ai(request: HttpRequest) -> JsonResponse:
+    found = _ai_resolve(_body(request))
+    if problem := _ai_problem(found):
+        return _refuse(problem)
+    return JsonResponse(ai.probe(found))

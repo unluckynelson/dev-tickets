@@ -111,4 +111,11 @@ const html = computed(() => renderMarkdown(props.text))
   color: var(--p-text-muted-color);
   font-size: 0.8rem;
 }
+.md :deep(.dt-mention) {
+  background: var(--p-highlight-background);
+  border-radius: 4px;
+  color: var(--p-highlight-color);
+  font-weight: 600;
+  padding: 0 0.2em;
+}
 </style>

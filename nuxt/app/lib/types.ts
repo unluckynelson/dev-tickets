@@ -165,4 +165,28 @@ export interface TicketChanges {
 }
 
 /** A tab of the board's Settings dialog; `?settings=<tab>` on the board opens it. */
-export type SettingsTab = 'lanes' | 'labels' | 'notifications' | 'connection'
+export type SettingsTab = 'lanes' | 'labels' | 'notifications' | 'connection' | 'ai'
+
+/** Settings → AI: the model that writes ticket titles, over an OpenAI-compatible API. */
+export interface AiState {
+  endpoint: string
+  model: string
+  /** A key is saved; it is never sent back, only its first characters. */
+  hasKey: boolean
+  keyHint: string
+  /** Endpoint and model are set, so titles come from the model. */
+  enabled: boolean
+  /** The app writes titles in its own code (TITLE_GENERATOR), which comes first. */
+  hostGenerator: boolean
+  /** A client files on the hub, whose AI settings write its titles. */
+  client: boolean
+  /** Fixed in the host's settings, so not editable here. */
+  locked: { endpoint: boolean, apiKey: boolean, model: boolean }
+}
+
+export interface AiTest {
+  ok: boolean
+  message: string
+  /** The title written for a sample report. */
+  title?: string
+}

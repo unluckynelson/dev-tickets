@@ -19,7 +19,7 @@ import markdown as markdown_lib
 import nh3
 from django.utils.safestring import SafeString, mark_safe
 
-from . import conf, states
+from . import conf, mentions, states
 from .models import TicketEvent
 
 Kind = TicketEvent.Kind
@@ -66,6 +66,7 @@ def ticket_url(identifier: str) -> str:
 
 def markdown_html(source: str) -> SafeString:
     """Ticket markdown as email-safe HTML, links made absolute, styles inline."""
+    source = mentions.plain(source)
     rendered = markdown_lib.markdown(source or "", extensions=["tables", "sane_lists"])
     clean = nh3.clean(
         rendered, tags=_TAGS, attributes={"a": {"href"}}, url_schemes={"http", "https", "mailto"},
@@ -84,15 +85,17 @@ def _name(person) -> str:
     return person.display_name if person else ""
 
 
-def _change(event: TicketEvent) -> dict:
+def _change(n) -> dict:
     """One change: the line the bell shows, and for a comment its full text."""
     from .notify import summary
 
+    event = n.event
     if event.kind == Kind.COMMENT:
         body = event.comment.body if event.comment_id else event.new
-        return {"line": f"{_name(event.actor) or 'Someone'} commented", "body": markdown_html(body),
-                "text": body}  # fmt: skip
-    return {"line": summary(event), "body": None, "text": ""}
+        what = "mentioned you" if n.mentioned else "commented"
+        return {"line": f"{_name(event.actor) or 'Someone'} {what}", "body": markdown_html(body),
+                "text": mentions.plain(body)}  # fmt: skip
+    return {"line": summary(event, n.mentioned), "body": None, "text": ""}
 
 
 def items(rows) -> list[dict]:
@@ -116,10 +119,10 @@ def items(rows) -> list[dict]:
                     ("Page", t.page_url),
                 ],
                 "description": markdown_html(t.description) if t.description.strip() else None,
-                "description_text": t.description.strip(),
+                "description_text": mentions.plain(t.description).strip(),
                 "changes": [],
             }
-        grouped[t.pk]["changes"].append(_change(n.event))
+        grouped[t.pk]["changes"].append(_change(n))
     for entry in grouped.values():
         entry["facts"] = [(k, v) for k, v in entry["facts"] if v]
     return list(grouped.values())

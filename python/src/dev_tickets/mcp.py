@@ -45,7 +45,11 @@ commenters) are told about every change. So: do not move, reassign or comment on
 ticket the user did not ask about, and say what you changed. Before filing, search
 with tickets_list to avoid a duplicate; if one exists, comment on it or link the two
 instead. When you finish work on a ticket, move it to done and comment with what
-changed."""
+changed.
+
+To call someone in, mention them in a description or comment as
+@[Their Name](mention:<id>), with the id from tickets_team: they are told they were
+mentioned and follow the ticket from then on."""
 
 
 @dataclass(frozen=True)
@@ -413,7 +417,8 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "comment",
-        "Add a markdown comment as the signed-in user. Everyone following is told.",
+        "Add a markdown comment as the signed-in user. Everyone following is told; a team "
+        "member mentioned as @[Name](mention:<id from tickets_team>) is told they were.",
         _schema(
             {"ticket": TICKET, "body": _string("The comment, in markdown.")}, ("ticket", "body")
         ),

@@ -19,7 +19,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
 from django.utils import timezone
 
-from . import conf, notify, people, states
+from . import conf, mentions, notify, people, states
 from .models import (
     DevTicket,
     Person,
@@ -154,6 +154,14 @@ def _record(ticket, who, kind, old="", new="", comment=None) -> TicketEvent:
     return event
 
 
+def _mention(ticket, event: TicketEvent, persons) -> None:
+    """People a description or comment @mentions follow the ticket from then on, and
+    are told they were mentioned."""
+    for person in persons:
+        subscribe(ticket, person)
+    notify.mention(event, persons)
+
+
 def _clean_title(title: str) -> str:
     title = (title or "").strip()
     if not title:
@@ -231,7 +239,8 @@ def create_ticket(
             ticket.labels.set(labels)
         subscribe(ticket, user)
         subscribe(ticket, assignee)
-        _record(ticket, who, Kind.CREATED, new=ticket.title)
+        event = _record(ticket, who, Kind.CREATED, new=ticket.title)
+        _mention(ticket, event, mentions.mentioned(description))
     return ticket
 
 
@@ -261,9 +270,11 @@ def update_ticket(
                 events.append((Kind.TITLE, ticket.title, title))
                 ticket.title = title
                 fields.append("title")
+        added: list = []
         if description is not KEEP:
             description = _clean_text(description)
             if description != ticket.description:
+                added = mentions.mentioned(description, before=ticket.description)
                 events.append((Kind.DESCRIPTION, "", ""))
                 ticket.description = description
                 fields.append("description")
@@ -297,7 +308,9 @@ def update_ticket(
                 if not fields:
                     ticket.save(update_fields=["updated_at"])
         for kind, old, new in events:
-            _record(ticket, user, kind, old, new)
+            event = _record(ticket, user, kind, old, new)
+            if kind == Kind.DESCRIPTION:
+                _mention(ticket, event, added)
     return ticket
 
 
@@ -314,7 +327,8 @@ def add_comment(ticket: DevTicket, user, body: str) -> TicketComment:
             source=people.source_of(user),
         )  # fmt: skip
         subscribe(ticket, user)
-        _record(ticket, user, Kind.COMMENT, new=body[:300], comment=comment)
+        event = _record(ticket, user, Kind.COMMENT, new=body[:300], comment=comment)
+        _mention(ticket, event, mentions.mentioned(body))
         DevTicket.objects.filter(pk=ticket.pk).update(updated_at=timezone.now())
     return comment
 
@@ -339,9 +353,16 @@ def edit_comment(comment_id, user, body: str) -> TicketComment:
     if not body:
         raise TicketError("A comment cannot be empty; delete it instead.")
     if body != comment.body:
-        comment.body = body
-        comment.edited_at = timezone.now()
-        comment.save()
+        added = mentions.mentioned(body, before=comment.body)
+        with transaction.atomic():
+            comment.body = body
+            comment.edited_at = timezone.now()
+            comment.save()
+            # An edit is not news, except to someone it newly mentions: they are told
+            # on the comment's own event, which is what the bell opens.
+            event = TicketEvent.objects.filter(comment=comment, kind=Kind.COMMENT).first()
+            if event is not None and added:
+                _mention(comment.ticket, event, added)
     return comment
 
 

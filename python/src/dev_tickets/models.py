@@ -96,9 +96,10 @@ class TicketState(TimeStampedModel):
 
     `key` is what a ticket stores and never changes, so renaming a lane moves no
     ticket. `type` says what the lane *means* -- where a new ticket lands is the
-    first board lane, and a ticket in a lane of a closed type (`states.CLOSED_TYPES`)
-    is closed: the bell calls it done and it stamps `closed_at`. Lanes not on the
-    board (canceled, duplicate) are still reachable from the ticket dialog.
+    first board lane, whatever its type, and a ticket in a lane of a closed type
+    (`states.CLOSED_TYPES`) is closed: it stamps `closed_at`, and the assistant tools'
+    list leaves it out unless asked. Lanes not on the board (canceled, duplicate) are
+    still reachable from the ticket dialog.
     """
 
     key = models.SlugField(max_length=20, unique=True)
@@ -117,17 +118,20 @@ class TicketState(TimeStampedModel):
 class TrackerSettings(TimeStampedModel):
     """The one row of settings changed from the board's Settings dialog instead of
     the host's `DEV_TICKETS`: which mode this install runs in and, as a client, how
-    it reaches its hub. A value the host sets in `DEV_TICKETS` wins and shows as
-    locked (`conf.get`).
+    it reaches its hub; and the model that writes titles (`ai.py`). A value the host
+    sets in `DEV_TICKETS` wins and shows as locked (`conf.get`).
 
-    The client's key is stored as given, since it must be sent to the hub on every
-    request; the hub keeps only its hash.
+    The keys are stored as given, since each must be sent with every request (the
+    hub keeps only its clients' hashes). Settings never shows one again in full.
     """
 
     mode = models.CharField(max_length=12, blank=True)
     hub_url = models.URLField(max_length=500, blank=True)
     hub_api_key = models.CharField(max_length=200, blank=True)
     source = models.CharField(max_length=60, blank=True)
+    ai_endpoint = models.URLField(max_length=500, blank=True)
+    ai_api_key = models.CharField(max_length=500, blank=True)
+    ai_model = models.CharField(max_length=200, blank=True)
 
     class Meta:
         verbose_name_plural = "tracker settings"
@@ -302,7 +306,9 @@ class TicketNotification(models.Model):
 
     Made for every subscriber but the actor (`notify.fan_out`). `read_at` clears it
     from the badge; `emailed_at` is set by the delivery run whether or not mail went
-    out, so a person with email off is not reconsidered every minute.
+    out, so a person with email off is not reconsidered every minute. `mentioned`:
+    the event's text @mentions this person (`notify.mention`), so it reads "mentioned
+    you" rather than as one more change.
     """
 
     person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="notifications")
@@ -310,6 +316,7 @@ class TicketNotification(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     read_at = models.DateTimeField(null=True, blank=True)
     emailed_at = models.DateTimeField(null=True, blank=True)
+    mentioned = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-created_at", "-pk"]

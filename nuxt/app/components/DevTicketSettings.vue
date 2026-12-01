@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The board's Settings (the gear in its corner): lanes, labels, your notifications,
-// and this install's connection (standalone, hub or client). Each tab saves as you
-// go; `changed` tells the board to re-read itself.
+// this install's connection (standalone, hub or client) and the model that writes
+// ticket titles. Each tab saves as you go; `changed` tells the board to re-read itself.
 import { errorText } from '../lib/helpers'
 import type { SettingsTab } from '../lib/types'
 
@@ -30,6 +30,7 @@ async function email(on: boolean) {
         <Tab value="labels"><i class="pi pi-tags" /> Labels</Tab>
         <Tab value="notifications"><i class="pi pi-bell" /> Notifications</Tab>
         <Tab value="connection"><i class="pi pi-server" /> Connection</Tab>
+        <Tab value="ai"><i class="pi pi-sparkles" /> AI</Tab>
       </TabList>
       <TabPanels>
         <TabPanel value="lanes">
@@ -52,6 +53,9 @@ async function email(on: boolean) {
         </TabPanel>
         <TabPanel value="connection">
           <DevTicketConnection @changed="emit('changed')" />
+        </TabPanel>
+        <TabPanel value="ai">
+          <DevTicketAi />
         </TabPanel>
       </TabPanels>
     </Tabs>

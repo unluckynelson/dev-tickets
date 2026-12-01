@@ -31,9 +31,11 @@
     "typecheck": "nuxi typecheck .playground"
   },
   "dependencies": {
+    "@tiptap/extension-mention": "^3.30.3",
     "@tiptap/extensions": "^3.30.3",
     "@tiptap/pm": "^3.30.3",
     "@tiptap/starter-kit": "^3.30.3",
+    "@tiptap/suggestion": "^3.30.3",
     "@tiptap/vue-3": "^3.30.3",
     "@types/turndown": "^5.0.6",
     "dompurify": "^3.4.14",

@@ -1,17 +1,18 @@
 """A ticket's title written from its description.
 
 Asking for a title and a description gets the same thing written twice, or a vague
-one-word title. So the widget can leave the title out, and `TITLE_GENERATOR` -- a
-host hook, typically an LLM call -- writes one. Every way that can fail (no hook,
-an exception, an empty answer) falls back to the description's first line, so
-filing a ticket never fails over a title.
+one-word title. So the widget can leave the title out and one is written: by the
+host's `TITLE_GENERATOR` hook when it sets one, else by the model set up in the
+board's Settings → AI (`ai.py`). Every way that can fail (neither set up, an
+exception, an empty answer) falls back to the description's first line, so filing a
+ticket never fails over a title.
 """
 
 from __future__ import annotations
 
 import logging
 
-from . import conf
+from . import ai, conf, mentions
 
 log = logging.getLogger(__name__)
 
@@ -28,10 +29,14 @@ def first_line(description: str) -> str:
 
 
 def title_for(description: str, request=None) -> str:
+    # "@Maya Okafor", not the stored "@[Maya Okafor](mention:42)", in a title and
+    # in what a model is asked to title.
+    description = mentions.plain(description)
     fallback = first_line(description) or "Untitled"
     generate = conf.hook("TITLE_GENERATOR")
     if generate is None:
-        return fallback
+        # Settings → AI, if set up; it falls back by itself.
+        return ai.title(description) or fallback
     try:
         answer = generate(description, request)
     except Exception:  # a title is a nicety; never fail a ticket over one

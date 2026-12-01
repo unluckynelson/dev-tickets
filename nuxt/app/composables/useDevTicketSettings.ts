@@ -1,12 +1,12 @@
 /**
  * The Settings dialog's calls: lanes over GraphQL (so in client mode they edit the
- * hub's lanes, which are the board's), and this install's own mode and hub
- * connection over `/devtickets/settings/` (never forwarded).
+ * hub's lanes, which are the board's), and this install's own mode, hub connection
+ * and AI titles over `/devtickets/settings/` (never forwarded).
  *
  * Every lane change reloads the shared config, which the ticket dialog's status
  * picker and the board read.
  */
-import type { ConnectionState, ConnectionTest, Lane, TrackerMode } from '../lib/types'
+import type { AiState, AiTest, ConnectionState, ConnectionTest, Lane, TrackerMode } from '../lib/types'
 
 const LANE = 'id name type onBoard tickets'
 
@@ -61,8 +61,16 @@ export function useDevTicketSettings() {
   const updateEnvironment = (id: string, changes: { readOnly?: boolean, revoke?: boolean }) =>
     settingsCall<ConnectionState>(`clients/${encodeURIComponent(id)}/`, changes)
 
+  interface AiInput { endpoint: string, apiKey: string, model: string }
+
+  const loadAi = () => settingsCall<AiState>('ai/')
+  const testAi = (input: AiInput) => settingsCall<AiTest>('ai/test/', { ...input })
+  const saveAi = (input: AiInput) => settingsCall<AiState>('ai/', { ...input })
+  const turnAiOff = () => settingsCall<AiState>('ai/', { off: true })
+
   return {
     fetchLanes, saveLane, reorderLanes, deleteLane,
+    loadAi, testAi, saveAi, turnAiOff,
     loadConnection, testConnection, saveConnection,
     addEnvironment, rotateEnvironment, updateEnvironment,
   }

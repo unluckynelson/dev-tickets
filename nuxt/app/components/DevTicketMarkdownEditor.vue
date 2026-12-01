@@ -11,17 +11,25 @@
 // keeping it would offer a button whose formatting silently disappeared on
 // send. There is no link button either: StarterKit autolinks a pasted or typed
 // URL, which is what people actually do, and `[text](url)` still works.
+//
+// `@` opens a picker of the team (the same people a ticket can be assigned to).
+// A chosen person is a mention node, stored as `@[Maya Okafor](mention:42)`; the
+// server tells whoever a saved text newly mentions.
+import Mention from '@tiptap/extension-mention'
 import { Placeholder } from '@tiptap/extensions'
 import StarterKit from '@tiptap/starter-kit'
+import type { SuggestionKeyDownProps, SuggestionProps } from '@tiptap/suggestion'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import TurndownService from 'turndown'
-import { renderMarkdown } from '../lib/markdown'
+import { mentionToken, renderMarkdown } from '../lib/markdown'
 
 const markdown = defineModel<string>({ required: true })
 const props = withDefaults(
-  defineProps<{ placeholder?: string, rows?: number }>(),
-  { placeholder: '', rows: 3 },
+  defineProps<{ placeholder?: string, rows?: number, autofocus?: boolean }>(),
+  { placeholder: '', rows: 3, autofocus: false },
 )
+
+const { config } = useDevTickets()
 
 const turndown = new TurndownService({
   headingStyle: 'atx',
@@ -37,11 +45,91 @@ turndown.addRule('strikethrough', {
   filter: ['s', 'del'],
   replacement: content => `~~${content}~~`,
 })
+// A mention node back to its token. Turndown escapes brackets in ordinary text, so
+// typing a token by hand stays text and cannot pose as a mention.
+turndown.addRule('mention', {
+  filter: node => node.nodeName === 'SPAN' && node.getAttribute('data-type') === 'mention',
+  replacement: (_content, node) => {
+    const el = node as HTMLElement
+    return mentionToken(el.getAttribute('data-id') ?? '', el.getAttribute('data-label') ?? '')
+  },
+})
+
+interface Candidate { id: string, label: string, email: string }
+
+/** The open @ picker: who matches, which is highlighted, and where to draw it. */
+const picker = ref<{
+  items: Candidate[]
+  index: number
+  top: number
+  left: number
+  command: (item: { id: string, label: string }) => void
+} | null>(null)
+
+/** Team members whose name (any word of it) or email starts with what follows the @. */
+function candidates(query: string): Candidate[] {
+  const q = query.trim().toLowerCase()
+  return (config.value?.assignees ?? [])
+    .filter(a => !q
+      || a.name.toLowerCase().startsWith(q)
+      || a.name.toLowerCase().split(/\s+/).some(word => word.startsWith(q))
+      || (a.email ?? '').toLowerCase().startsWith(q))
+    .slice(0, 8)
+    .map(a => ({ id: a.id, label: a.name, email: a.email ?? '' }))
+}
+
+function openPicker(p: SuggestionProps<Candidate>, index = 0) {
+  const rect = p.clientRect?.()
+  picker.value = {
+    items: p.items,
+    index: Math.min(index, Math.max(p.items.length - 1, 0)),
+    top: rect ? rect.bottom + 4 : 0,
+    left: rect ? rect.left : 0,
+    command: p.command,
+  }
+}
+
+function choose(index: number) {
+  const item = picker.value?.items[index]
+  if (item) picker.value!.command({ id: item.id, label: item.label })
+}
+
+function pickerKey({ event }: SuggestionKeyDownProps): boolean {
+  const open = picker.value
+  if (!open) return false
+  if (event.key === 'Escape') {
+    // Closing the picker, not the dialog the editor sits in.
+    event.stopPropagation()
+    picker.value = null
+    return true
+  }
+  if (!open.items.length) return false
+  const n = open.items.length
+  if (event.key === 'ArrowDown') open.index = (open.index + 1) % n
+  else if (event.key === 'ArrowUp') open.index = (open.index - 1 + n) % n
+  else if (event.key === 'Enter' || event.key === 'Tab') choose(open.index)
+  else return false
+  return true
+}
 
 const editor = useEditor({
   content: markdown.value ? renderMarkdown(markdown.value) : '',
+  autofocus: props.autofocus ? 'end' : false,
   extensions: [
     StarterKit.configure({ underline: false, link: { openOnClick: false } }),
+    Mention.configure({
+      HTMLAttributes: { class: 'dt-mention' },
+      suggestion: {
+        char: '@',
+        items: ({ query }) => candidates(query),
+        render: () => ({
+          onStart: p => openPicker(p),
+          onUpdate: p => openPicker(p, picker.value?.index ?? 0),
+          onKeyDown: pickerKey,
+          onExit: () => { picker.value = null },
+        }),
+      },
+    }),
     // Tiptap's own placeholder rather than an absolutely-positioned overlay:
     // it sits on the first line wherever the toolbar happens to leave it.
     Placeholder.configure({ placeholder: () => props.placeholder }),
@@ -123,6 +211,30 @@ onBeforeUnmount(() => editor.value?.destroy())
       class="content"
       :style="{ minHeight: `${props.rows * 1.5}rem` }"
     />
+
+    <!-- On <body>, so no dialog's overflow clips it; fixed, at the caret. -->
+    <Teleport to="body">
+      <ul
+        v-if="picker && picker.items.length"
+        class="mention-picker"
+        role="listbox"
+        aria-label="Mention someone"
+        :style="{ top: `${picker.top}px`, left: `${picker.left}px` }"
+      >
+        <li
+          v-for="(item, i) in picker.items"
+          :key="item.id"
+          role="option"
+          :aria-selected="i === picker.index"
+          :class="{ on: i === picker.index }"
+          @mousedown.prevent="choose(i)"
+          @mouseenter="picker.index = i"
+        >
+          <span class="name">{{ item.label }}</span>
+          <span v-if="item.email" class="email">{{ item.email }}</span>
+        </li>
+      </ul>
+    </Teleport>
   </div>
 </template>
 
@@ -242,5 +354,42 @@ onBeforeUnmount(() => editor.value?.destroy())
   border-left: 3px solid var(--p-content-border-color);
   color: var(--p-text-muted-color);
   padding-left: 0.75rem;
+}
+.content :deep(.dt-mention) {
+  background: var(--p-highlight-background);
+  border-radius: 4px;
+  color: var(--p-highlight-color);
+  font-weight: 600;
+  padding: 0 0.2em;
+}
+/* Above PrimeVue's dialogs (1100 and up) and the report button (1190). */
+.mention-picker {
+  background: var(--p-content-background);
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.15);
+  font-size: 0.85rem;
+  list-style: none;
+  margin: 0;
+  max-width: 20rem;
+  min-width: 12rem;
+  padding: 0.25rem;
+  position: fixed;
+  z-index: 1300;
+}
+.mention-picker li {
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem 0.55rem;
+}
+.mention-picker li.on {
+  background: var(--p-highlight-background);
+  color: var(--p-highlight-color);
+}
+.mention-picker .email {
+  color: var(--p-text-muted-color);
+  font-size: 0.75rem;
 }
 </style>

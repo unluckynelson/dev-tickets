@@ -187,14 +187,12 @@ async function submit() {
         </div>
 
         <div class="field">
-          <label for="dt-desc">Description</label>
-          <Textarea
-            id="dt-desc"
+          <label>Description</label>
+          <DevTicketMarkdownEditor
             v-model="description"
-            rows="6"
-            auto-resize
+            :rows="6"
             :autofocus="autoTitle"
-            placeholder="What did you expect, and what happened instead?"
+            placeholder="What did you expect, and what happened instead? Type @ to bring someone in."
           />
           <small class="hint">
             <i class="pi pi-link" /> {{ currentUrl }} is attached automatically.<template v-if="autoTitle"> The title is written from your description.</template>

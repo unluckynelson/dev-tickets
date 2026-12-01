@@ -41,12 +41,13 @@ Dev Tickets stays inside the app:
 | Feature | What it does |
 | --- | --- |
 | **Kanban board** | Triage → Backlog → Todo → In Progress → Done out of the box; Canceled and Duplicate sit off the board. Drag cards between lanes. Search, filter by reporter / assignee / priority / label, and choose the sort order. |
-| **Settings on the board** | A gear in the board's corner: add, rename, retype, reorder and remove lanes; edit labels; switch your email on or off; and set this install up as standalone, hub or client, including the hub's keys. See [Settings](#settings). |
+| **Settings on the board** | A gear in the board's corner: add, rename, retype, reorder and remove lanes; edit labels; switch your email on or off; set this install up as standalone, hub or client, including the hub's keys; and choose the model that writes titles. See [Settings](#settings). |
 | **Deep links** | The open ticket is part of the URL (`/admin/dev-tickets/APP-12`), so a link pastes straight into chat. |
 | **Report widget** | A floating button on every page. Records the page URL and the context you were working in, and takes pasted screenshots and files. |
 | **Highlight on page** | Draw arrows, boxes, circles or freehand on the live page. A screenshot of the marked-up page is attached to the ticket. |
-| **AI titles (optional)** | Write a description and the title is written for you. Plug in any model; without one, the first words of the description become the title. |
+| **AI titles (optional)** | Write a description and the title is written for you. Point Settings → AI at any provider with an OpenAI-compatible API (OpenAI, Gemini, Claude, OpenRouter, a local Ollama), or write titles in your own code; without either, the first words of the description become the title. |
 | **Markdown everywhere** | Descriptions and comments use a formatting toolbar, and are rendered and sanitised on the server. |
+| **@mentions** | Type `@` in a description or comment to bring in a team member. They are told they were mentioned and follow the ticket from then on. |
 | **Links between tickets** | *related*, *blocks* / *blocked by*, *duplicate of*. |
 | **Full history** | Every change is recorded as an event: state, priority, assignee, labels, title, description, comments. |
 | **Notifications** | A bell in your header. Reporter, assignee and commenters follow a ticket automatically, and anyone can follow or unfollow. Each person can switch email on or off. |
@@ -214,7 +215,10 @@ All settings live in one `DEV_TICKETS` dict.
 | `TEAM` | active superusers | `() -> QuerySet` of users. Who can be assigned a ticket. |
 | `TEAM_NAME` | `"Dev"` | Shown on the board. |
 | `CONTEXT_LABEL` | none | `(request) -> str`. The tenant, company or workspace a ticket was filed from. |
-| `TITLE_GENERATOR` | first line | `(description, request) -> str`. Raise or return `""` to fall back. |
+| `TITLE_GENERATOR` | `AI_*`, else first line | `(description, request) -> str`. Titles in your own code; comes before `AI_*`. Raise or return `""` to fall back. |
+| `AI_ENDPOINT` | none | Base URL of an OpenAI-compatible chat-completions API that writes titles, e.g. `https://api.openai.com/v1`. Usually set in Settings → AI. |
+| `AI_API_KEY` | none | That API's key. Optional for a local model. Keep it in the environment, never in git. |
+| `AI_MODEL` | none | The model's name, e.g. `gpt-4o-mini`. |
 | `SEND_MAIL` | Django `send_mail` | `(subject, text, html, to) -> None`. Plug in your own templated mailer. |
 | `EMAIL_AFTER` | `120` | Seconds a notification must stay unread before it is emailed. |
 | `STORAGE` | `"default"` | Name of the `STORAGES` entry used for attachments. |
@@ -227,7 +231,8 @@ All settings live in one `DEV_TICKETS` dict.
 | `AVATAR` | none | `(user) -> str \| None`. A picture URL, sent to the hub with the person. |
 
 `MODE`, `HUB_URL`, `HUB_API_KEY` and `SOURCE` may also be left out and set in the board's
-Settings → Connection instead, where they are stored in the database. Whatever
+Settings → Connection instead, and `AI_ENDPOINT`, `AI_API_KEY` and `AI_MODEL` in
+Settings → AI, where they are stored in the database. Whatever
 `DEV_TICKETS` sets wins, and shows in Settings as locked.
 
 Frontend (`runtimeConfig.public.devTickets`):
@@ -240,7 +245,7 @@ Frontend (`runtimeConfig.public.devTickets`):
 ## Settings
 
 The gear in the board's top-right corner opens Settings. `?settings=lanes` (or `labels`,
-`notifications`, `connection`) on the board's URL opens it on that tab; the bell's
+`notifications`, `connection`, `ai`) on the board's URL opens it on that tab; the bell's
 "Notification settings" link uses that.
 
 - **Lanes.** Each lane has a name, a type and an *on board* switch, and lanes run in the
@@ -259,6 +264,13 @@ The gear in the board's top-right corner opens Settings. `?settings=lanes` (or `
   rotate, revoke or set read-only the keys other environments use. A new key is shown
   once. Only users passing `CAN_CONFIGURE` may change it, through `devtickets/settings/`
   on the install itself, never forwarded to a hub.
+- **AI.** The model that writes a ticket's title from its description: the address of
+  any OpenAI-compatible chat-completions API, its key (none for a local model) and the
+  model's name, with buttons that fill in OpenAI, Gemini, Anthropic, OpenRouter and
+  Ollama. The setup writes a title for a sample report before it is saved, and the key
+  is never shown again. A `TITLE_GENERATOR` in `DEV_TICKETS` comes first. In client
+  mode tickets are filed on the hub, so the hub's AI settings apply. `CAN_CONFIGURE`
+  as for the connection.
 
 ---
 

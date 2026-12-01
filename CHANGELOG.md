@@ -6,6 +6,24 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Settings → Lanes: each type's hint now says what choosing it does: "Closes the ticket"
+  for Done, Canceled and Duplicate (where tickets marked duplicate also land), "Do
+  nothing" for the rest. The new-lane picker shows the hints too.
+
+- Settings → AI: the model that writes ticket titles, set on the board instead of in
+  code. Any OpenAI-compatible chat-completions API (OpenAI, Gemini, Anthropic,
+  OpenRouter, a local Ollama): its address, key and model, tried on a sample report
+  before saving. New settings `AI_ENDPOINT`, `AI_API_KEY` and `AI_MODEL` (stored by
+  Settings, or fixed in `DEV_TICKETS`); a host's `TITLE_GENERATOR` still comes first.
+  Migration `0005` adds them to `TrackerSettings`.
+
+- @mentions in a ticket's description and in comments, including the report widget,
+  whose description is now the same editor. Type `@` to pick a team member. They are
+  told they were mentioned (the bell and the email say "mentioned you") and follow the
+  ticket from then on; an edit tells only the people it adds. Stored in the markdown as
+  `@[Name](mention:<id>)`, which the assistant tools can write too. Migration `0004`
+  adds `TicketNotification.mentioned`.
+
 ## [0.3.0] - 2026-11-30
 
 - `tickets_attach` assistant tool: attach a file to a ticket, sent base64-encoded. It

@@ -127,7 +127,7 @@ def dev_tickets(info: strawberry.Info, limit: int = 30) -> DevTicketFeedType:
             TicketNotificationType(
                 id=str(n.pk),
                 read=n.read_at is not None,
-                summary=summary(n.event),
+                summary=summary(n.event, n.mentioned),
                 created_at=n.created_at,
                 ticket=ticket_ref(n.event.ticket),
             )  # fmt: skip

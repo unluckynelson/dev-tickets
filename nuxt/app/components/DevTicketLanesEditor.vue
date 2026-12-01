@@ -110,7 +110,7 @@ function remove() {
         <InputText v-model="row.draft" size="small" maxlength="40" :disabled="busy" aria-label="Lane name" class="name" @change="save(row)" @keydown.enter="save(row)" />
         <Select
           :model-value="row.type" :options="[...LANE_TYPES]" option-label="label" option-value="value"
-          size="small" :disabled="busy" aria-label="What the lane means" class="type"
+          size="small" :disabled="busy" aria-label="What the lane does" class="type"
           @update:model-value="save(row, { type: $event })"
         >
           <template #option="{ option }">
@@ -128,7 +128,11 @@ function remove() {
 
     <form class="add" @submit.prevent="add">
       <InputText v-model="adding.name" size="small" maxlength="40" placeholder="New lane, e.g. In review" :disabled="busy" class="name" />
-      <Select v-model="adding.type" :options="[...LANE_TYPES]" option-label="label" option-value="value" size="small" :disabled="busy" class="type" />
+      <Select v-model="adding.type" :options="[...LANE_TYPES]" option-label="label" option-value="value" size="small" :disabled="busy" aria-label="What the lane does" class="type">
+        <template #option="{ option }">
+          <span class="opt"><strong>{{ option.label }}</strong><small>{{ option.hint }}</small></span>
+        </template>
+      </Select>
       <Button type="submit" label="Add lane" icon="pi pi-plus" size="small" :disabled="busy || !adding.name.trim()" />
     </form>
 

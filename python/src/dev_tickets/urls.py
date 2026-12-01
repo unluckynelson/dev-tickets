@@ -26,6 +26,8 @@ urlpatterns = [
     path("devtickets/settings/", settings_views.settings_state),
     path("devtickets/settings/connection/", settings_views.save_connection),
     path("devtickets/settings/connection/test/", settings_views.test_connection),
+    path("devtickets/settings/ai/", settings_views.ai_settings),
+    path("devtickets/settings/ai/test/", settings_views.test_ai),
     path("devtickets/settings/clients/", settings_views.add_client),
     path("devtickets/settings/clients/<str:pk>/", settings_views.update_client),
     path("devtickets/settings/clients/<str:pk>/rotate/", settings_views.rotate_client),

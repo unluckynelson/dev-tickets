@@ -40,8 +40,15 @@ DEFAULTS: dict[str, Any] = {
     "TEAM": "dev_tickets.defaults.team",
     # (request) -> str. The company / workspace a ticket was filed from.
     "CONTEXT_LABEL": None,
-    # (description, request) -> str. None: the description's first line.
+    # (description, request) -> str. Writes titles in the host's own code; when set it
+    # comes before AI_*. None: AI_* if set up, else the description's first line.
     "TITLE_GENERATOR": None,
+    # A model that writes titles, through any OpenAI-compatible chat-completions API
+    # (`ai.py`): its base URL, a key (optional for a local model) and the model's name.
+    # Usually set in the board's Settings → AI instead.
+    "AI_ENDPOINT": None,
+    "AI_API_KEY": None,
+    "AI_MODEL": None,
     # (subject, text, html, to) -> None. Default: Django's EmailMultiAlternatives.
     "SEND_MAIL": "dev_tickets.defaults.send_mail",
     # Seconds a notification stays unread before it is emailed.
@@ -68,7 +75,15 @@ CLIENT_REQUIRED = ("HUB_URL", "HUB_API_KEY", "SOURCE")
 MODES = ("standalone", "hub", "client")
 
 # Settings the Settings dialog may set, and the `TrackerSettings` field each lives in.
-STORED = {"MODE": "mode", "HUB_URL": "hub_url", "HUB_API_KEY": "hub_api_key", "SOURCE": "source"}
+STORED = {
+    "MODE": "mode",
+    "HUB_URL": "hub_url",
+    "HUB_API_KEY": "hub_api_key",
+    "SOURCE": "source",
+    "AI_ENDPOINT": "ai_endpoint",
+    "AI_API_KEY": "ai_api_key",
+    "AI_MODEL": "ai_model",
+}
 
 _TTL = 1.0
 _stored: tuple[float, dict[str, str]] | None = None

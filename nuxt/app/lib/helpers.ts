@@ -3,13 +3,6 @@
  * never auto-imported, so none of these names reach the host app.
  */
 
-/** WorkflowState.type values that mean the ticket is off the board. */
-const CLOSED_TYPES = new Set(['completed', 'canceled', 'duplicate'])
-
-export function isClosed(stateType: string): boolean {
-  return CLOSED_TYPES.has(stateType)
-}
-
 /** State type onto a PrimeVue Tag severity. */
 export function stateSeverity(stateType: string) {
   if (stateType === 'completed') return 'success'
@@ -68,14 +61,18 @@ export function errorText(e: unknown): string {
 
 /** What a lane can mean (the server's `states.TYPES`). The board colours a lane by it,
  *  and a lane of a closed type closes the tickets in it. */
+// The hint says what choosing the type does, and only that: a closing type stamps
+// the ticket closed (`closed_at`, and the assistant tools' list leaves it out); an
+// open type only sets the lane's colour. Where new tickets land is the first lane on
+// the board, whatever its type.
 export const LANE_TYPES = [
-  { value: 'triage', label: 'Triage', hint: 'New reports, not yet looked at' },
-  { value: 'backlog', label: 'Backlog', hint: 'Accepted, not planned' },
-  { value: 'unstarted', label: 'To do', hint: 'Planned, not started' },
-  { value: 'started', label: 'In progress', hint: 'Being worked on' },
+  { value: 'triage', label: 'Triage', hint: 'Do nothing' },
+  { value: 'backlog', label: 'Backlog', hint: 'Do nothing' },
+  { value: 'unstarted', label: 'To do', hint: 'Do nothing' },
+  { value: 'started', label: 'In progress', hint: 'Do nothing' },
   { value: 'completed', label: 'Done', hint: 'Closes the ticket' },
-  { value: 'canceled', label: 'Canceled', hint: 'Closes the ticket, not done' },
-  { value: 'duplicate', label: 'Duplicate', hint: 'Where a ticket marked as a duplicate goes' },
+  { value: 'canceled', label: 'Canceled', hint: 'Closes the ticket' },
+  { value: 'duplicate', label: 'Duplicate', hint: 'Closes the ticket; tickets marked duplicate land here' },
 ] as const
 
 /** A lane's colour, from its type. */

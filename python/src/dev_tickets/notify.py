@@ -21,7 +21,7 @@ from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-from . import conf, digest
+from . import conf, digest, mentions
 from .models import TicketEvent, TicketNotification, TicketPreferences, TicketSubscription
 
 logger = logging.getLogger(__name__)
@@ -40,9 +40,16 @@ def _name(person) -> str:
     return (person.display_name if person is not None else "") or "Someone"
 
 
-def summary(event: TicketEvent) -> str:
-    """One line saying what happened, for the bell and the email."""
+def summary(event: TicketEvent, mentioned: bool = False) -> str:
+    """One line saying what happened, for the bell and the email; `mentioned` when
+    it is for someone the event's text @mentions."""
     who = _name(event.actor)
+    if mentioned:
+        if event.kind == Kind.COMMENT:
+            return f"{who} mentioned you: {mentions.plain(event.new)[:140]}"
+        if event.kind == Kind.CREATED:
+            return f"{who} mentioned you in a new ticket"
+        return f"{who} mentioned you in the description"
     if event.kind == Kind.CREATED:
         return f"{who} reported it"
     if event.kind == Kind.STATE:
@@ -60,7 +67,7 @@ def summary(event: TicketEvent) -> str:
     if event.kind == Kind.RELATION:
         return f"{who} linked {event.new}" if event.new else f"{who} unlinked {event.old}"
     if event.kind == Kind.COMMENT:
-        return f"{who} commented: {event.new[:140]}"
+        return f"{who} commented: {mentions.plain(event.new)[:140]}"
     if event.kind == Kind.ATTACHMENT:
         return f"{who} attached {event.new}" if event.new else f"{who} removed {event.old}"
     return f"{who} changed it"
@@ -78,6 +85,24 @@ def fan_out(event: TicketEvent) -> int:
     rows = [TicketNotification(person_id=pid, event=event) for pid in subscribers]
     TicketNotification.objects.bulk_create(rows, ignore_conflicts=True)
     return len(rows)
+
+
+def mention(event: TicketEvent, persons) -> int:
+    """Tell each of `persons` that the event's text mentions them, whether or not
+    `fan_out` already told them of the event: the row is made, or marked mentioned and
+    unread again, and dated now, so it tops the bell and goes in the next digest.
+    Nobody is told they mentioned themselves. Returns how many were told."""
+    told = 0
+    now = timezone.now()
+    for person in persons:
+        if person.pk == event.actor_id or (person.user_id and not person.user.is_active):
+            continue
+        TicketNotification.objects.update_or_create(
+            person=person, event=event,
+            defaults={"mentioned": True, "read_at": None, "emailed_at": None, "created_at": now},
+        )  # fmt: skip
+        told += 1
+    return told
 
 
 def mark_read(who, ticket_id=None) -> int:

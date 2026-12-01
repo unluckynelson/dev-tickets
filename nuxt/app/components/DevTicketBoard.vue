@@ -64,7 +64,7 @@ function openTicket(issue: BoardIssue) {
 
 const filters = useDevTicketFilters()
 // Settings: the gear, or `?settings=<tab>` (the bell links to its Notifications tab).
-const SETTINGS_TABS: SettingsTab[] = ['lanes', 'labels', 'notifications', 'connection']
+const SETTINGS_TABS: SettingsTab[] = ['lanes', 'labels', 'notifications', 'connection', 'ai']
 const showSettings = ref(false)
 const settingsTab = ref<SettingsTab>('lanes')
 watch(() => route.query.settings, (asked) => {
