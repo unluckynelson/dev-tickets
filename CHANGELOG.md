@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-01
+
 - Clicking a row in the bell marks that ticket's updates read straight away, instead of
   waiting for the board to load the ticket. They used to stay unread when the board
   was not the page you landed on, or when a feed refresh came back after the click.
