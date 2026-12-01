@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
 - Settings → Lanes: each type's hint now says what choosing it does: "Closes the ticket"
   for Done, Canceled and Duplicate (where tickets marked duplicate also land), "Do
   nothing" for the rest. The new-lane picker shows the hints too.
