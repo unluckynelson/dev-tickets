@@ -174,14 +174,37 @@ function onDragStart(event: DragEvent, issue: BoardIssue, laneId: string) {
     event.dataTransfer.effectAllowed = 'move'
     // Firefox refuses to start a drag unless some data is set.
     event.dataTransfer.setData('text/plain', issue.identifier)
+    tiltedDragImage(event.dataTransfer, event.currentTarget as HTMLElement, event)
   }
-  // On the next frame: the browser snapshots the card for the drag image after this
-  // handler, and re-rendering the board (to dim the held card) in between makes the
-  // drag image come out faded, or the drag stutter as it starts.
-  requestAnimationFrame(() => {
+  // After this handler: the browser snapshots the card for the drag image once it
+  // returns, and dimming it first would fade that image too. A timer, not
+  // requestAnimationFrame, which Chrome on Linux holds back while a drag starts.
+  dropped = false
+  setTimeout(() => {
     if (!dropped) dragging.value = { issue, laneId }
   })
-  dropped = false
+}
+
+/**
+ * The card under the pointer is a copy, tilted a little like a card picked up off a
+ * table. The browser snapshots whatever element it is given, so the copy is put in the
+ * page out of sight for that moment and taken away again straight after.
+ */
+function tiltedDragImage(transfer: DataTransfer, card: HTMLElement, event: DragEvent) {
+  const box = card.getBoundingClientRect()
+  // Padding leaves room for the rotated corners, which would otherwise be clipped.
+  const pad = 16
+  const holder = document.createElement('div')
+  holder.style.cssText = `position: fixed; top: -10000px; left: -10000px; padding: ${pad}px;`
+  const copy = card.cloneNode(true) as HTMLElement
+  copy.style.width = `${box.width}px`
+  copy.style.transform = 'rotate(3deg)'
+  copy.style.boxShadow = '0 8px 20px rgb(0 0 0 / 18%)'
+  holder.appendChild(copy)
+  // Inside the board's own element, so the card's scoped styles still apply.
+  card.parentElement?.appendChild(holder)
+  transfer.setDragImage(holder, event.clientX - box.left + pad, event.clientY - box.top + pad)
+  setTimeout(() => holder.remove())
 }
 
 function onDragEnd() {

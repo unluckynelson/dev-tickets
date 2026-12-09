@@ -11,6 +11,8 @@ versions follow [Semantic Versioning](https://semver.org).
   each switch re-rendered the whole board, which was slow on a busy board. A card that
   is saving keeps its priority tag and shows its spinner by the identifier instead, so
   the card's height stays the same when you drop it.
+- A card you drag is tilted slightly and casts a shadow, and the card left in its lane
+  is dimmed until you drop it.
 
 ## [0.4.2] - 2026-12-01
 
