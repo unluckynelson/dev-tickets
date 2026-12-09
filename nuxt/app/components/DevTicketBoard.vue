@@ -12,6 +12,7 @@
 import { errorText, laneAccent } from '../lib/helpers'
 import { onReturn } from '../lib/onReturn'
 import type { BoardIssue, BoardLane, SettingsTab } from '../lib/types'
+import type { RouteLocationNormalizedLoaded } from 'vue-router'
 
 const props = withDefaults(defineProps<{
   /** Where the host mounted this page. The segment after it is the open ticket. */
@@ -40,11 +41,36 @@ const { data: board, refresh, pending, error } = useAsyncData('devtickets-board'
 
 // The open ticket IS the route: <base>/APP-12 deep-links straight onto the card,
 // <base> closes it. Read from the path, so the host may name its param anything.
-const openId = computed(() => {
+function ticketIn(path: string): string | null {
   const base = ticketPath()
-  if (!route.path.startsWith(base)) return null
-  const rest = route.path.slice(base.length).replace(/^\/+|\/+$/g, '')
+  if (!path.startsWith(base)) return null
+  const rest = path.slice(base.length).replace(/^\/+|\/+$/g, '')
   return rest ? decodeURIComponent(rest) : null
+}
+const openId = computed(() => ticketIn(route.path))
+// Opening or closing a ticket changes the page's `[[id]]` param, and by default Nuxt
+// keys the page on its params (remounting the whole board, so every lane jumps
+// back to the top) and scrolls the window up on a new path. Neither fits a dialog
+// over the board, so the board tells the page record otherwise -- unless the host's
+// definePageMeta already says. Client-only: that is where navigation happens.
+onMounted(() => {
+  const record = route.matched.at(-1)
+  if (!record) return
+  // Nuxt's own key (the record's path with its params filled in), less the ticket:
+  // matching the key the page was first rendered with spares the first open a remount.
+  record.meta.key ??= (to: RouteLocationNormalizedLoaded) => {
+    const ticket = ticketIn(to.path)
+    return record.path
+      .replace(/(:\w+)\([^)]+\)/g, '$1')
+      .replace(/(:\w+)[?+*]/g, '$1')
+      .replace(/:\w+/g, (param) => {
+        const value = to.params[param.slice(1)]?.toString() || ''
+        return value === ticket ? '' : value
+      })
+  }
+  const onBoard = (path: string) => path.startsWith(ticketPath())
+  record.meta.scrollToTop ??= (to: RouteLocationNormalizedLoaded, from: RouteLocationNormalizedLoaded) =>
+    !(onBoard(to.path) && onBoard(from.path))
 })
 const dialogVisible = computed({
   get: () => !!openId.value,

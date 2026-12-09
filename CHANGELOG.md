@@ -6,6 +6,11 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Opening or closing a ticket on the board keeps your place. Every lane used to jump back
+  to the top, and the page scrolled up, because Nuxt rebuilt the board page whenever the
+  ticket in the URL changed. The board now tells its page not to. If the host page's
+  `definePageMeta` sets its own `key` or `scrollToTop`, the board leaves that setting alone.
+
 ## [0.4.3] - 2026-12-09
 
 - Dragging a card to another lane no longer flickers or lags. The target lane's highlight
