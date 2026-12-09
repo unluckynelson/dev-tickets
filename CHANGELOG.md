@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-09
+
 - Dragging a card to another lane no longer flickers or lags. The target lane's highlight
   used to switch off and on whenever the card passed over another card in that lane, and
   each switch re-rendered the whole board, which was slow on a busy board. A card that
