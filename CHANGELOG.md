@@ -6,6 +6,12 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Dragging a card to another lane no longer flickers or lags. The target lane's highlight
+  used to switch off and on whenever the card passed over another card in that lane, and
+  each switch re-rendered the whole board, which was slow on a busy board. A card that
+  is saving keeps its priority tag and shows its spinner by the identifier instead, so
+  the card's height stays the same when you drop it.
+
 ## [0.4.2] - 2026-12-01
 
 - Clicking a row in the bell marks that ticket's updates read straight away, instead of

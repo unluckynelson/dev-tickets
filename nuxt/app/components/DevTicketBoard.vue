@@ -165,16 +165,27 @@ function settle(card: BoardIssue) {
   laneById(card.stateId)?.issues.unshift(card)
 }
 
+/** Set once the drag ends, so a frame that fires after a very quick drop does not
+ *  mark the card as held again. */
+let dropped = false
+
 function onDragStart(event: DragEvent, issue: BoardIssue, laneId: string) {
-  dragging.value = { issue, laneId }
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'move'
     // Firefox refuses to start a drag unless some data is set.
     event.dataTransfer.setData('text/plain', issue.identifier)
   }
+  // On the next frame: the browser snapshots the card for the drag image after this
+  // handler, and re-rendering the board (to dim the held card) in between makes the
+  // drag image come out faded, or the drag stutter as it starts.
+  requestAnimationFrame(() => {
+    if (!dropped) dragging.value = { issue, laneId }
+  })
+  dropped = false
 }
 
 function onDragEnd() {
+  dropped = true
   dragging.value = null
   overLaneId.value = null
 }
@@ -183,7 +194,19 @@ function onDragOver(event: DragEvent, lane: BoardLane) {
   if (!dragging.value || dragging.value.laneId === lane.id) return
   event.preventDefault()
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-  overLaneId.value = lane.id
+  if (overLaneId.value !== lane.id) overLaneId.value = lane.id
+}
+
+/**
+ * The browser fires `dragleave` on a lane each time the pointer crosses into one of
+ * its own cards. Clearing the highlight then made it blink on and off as a card
+ * passed over the lane's contents, and every blink re-rendered the whole board,
+ * which a busy board feels as lag. Only leaving the lane itself counts.
+ */
+function onDragLeave(event: DragEvent, lane: BoardLane) {
+  const into = event.relatedTarget as Node | null
+  if (into && (event.currentTarget as HTMLElement).contains(into)) return
+  if (overLaneId.value === lane.id) overLaneId.value = null
 }
 
 function onDrop(lane: BoardLane) {
@@ -258,7 +281,7 @@ function onDrop(lane: BoardLane) {
             class="lane"
             :class="{ over: overLaneId === lane.id }"
             @dragover="onDragOver($event, lane)"
-            @dragleave="overLaneId = overLaneId === lane.id ? null : overLaneId"
+            @dragleave="onDragLeave($event, lane)"
             @drop.prevent="onDrop(lane)"
           >
             <header class="lane-head" :style="{ borderTopColor: laneAccent(lane.type) }">

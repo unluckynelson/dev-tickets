@@ -17,10 +17,11 @@ const { attachmentUrl } = useDevTickets()
       loading="lazy" draggable="false"
     >
     <div class="card-top">
-      <span class="ident">{{ issue.identifier }}</span>
-      <i v-if="busy" class="pi pi-spin pi-spinner spin" />
+      <!-- The spinner sits by the identifier rather than replacing the priority tag,
+           so a card that is saving keeps its height and the lane does not jump. -->
+      <span class="ident">{{ issue.identifier }}<i v-if="busy" class="pi pi-spin pi-spinner spin" /></span>
       <Tag
-        v-else-if="issue.priority"
+        v-if="issue.priority"
         :value="PRIORITY_LABELS[issue.priority]"
         :severity="prioritySeverity(issue.priority)"
         class="prio"
@@ -113,7 +114,8 @@ const { attachmentUrl } = useDevTickets()
 }
 .spin {
   color: var(--p-text-muted-color);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
+  margin-left: 0.35rem;
 }
 .card-title {
   font-size: 0.86rem;
