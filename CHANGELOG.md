@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-09
+
 - Opening or closing a ticket on the board keeps your place. Every lane used to jump back
   to the top, and the page scrolled up, because Nuxt rebuilt the board page whenever the
   ticket in the URL changed. The board now tells its page not to. If the host page's
