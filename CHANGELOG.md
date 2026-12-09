@@ -13,6 +13,8 @@ versions follow [Semantic Versioning](https://semver.org).
   the card's height stays the same when you drop it.
 - A card you drag is tilted slightly and casts a shadow, and the card left in its lane
   is dimmed until you drop it.
+- The @mention list shows above a ticket opened from the bell. It used to open behind the
+  ticket, which sat higher than usual because the bell's panel was still closing.
 
 ## [0.4.2] - 2026-12-01
 

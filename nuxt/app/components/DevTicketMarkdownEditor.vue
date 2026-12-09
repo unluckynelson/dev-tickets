@@ -63,6 +63,7 @@ const picker = ref<{
   index: number
   top: number
   left: number
+  z: number
   command: (item: { id: string, label: string }) => void
 } | null>(null)
 
@@ -85,8 +86,24 @@ function openPicker(p: SuggestionProps<Candidate>, index = 0) {
     index: Math.min(index, Math.max(p.items.length - 1, 0)),
     top: rect ? rect.bottom + 4 : 0,
     left: rect ? rect.left : 0,
+    z: layerAbove(p.editor.view.dom),
     command: p.command,
   }
+}
+
+/**
+ * A z-index above whatever layer holds the editor. PrimeVue stacks each overlay on
+ * the last one it knows of, so a dialog that opens while another overlay is still
+ * closing (the bell's panel, when a ticket is opened from it) sits far above its
+ * usual 1100, and a fixed z-index left the picker hidden behind it.
+ */
+function layerAbove(el: HTMLElement): number {
+  let top = 1300 // Above PrimeVue's dialogs (1100 and up) and the report button (1190).
+  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+    const z = Number.parseInt(getComputedStyle(node).zIndex, 10)
+    if (z >= top) top = z + 1
+  }
+  return top
 }
 
 function choose(index: number) {
@@ -219,7 +236,7 @@ onBeforeUnmount(() => editor.value?.destroy())
         class="mention-picker"
         role="listbox"
         aria-label="Mention someone"
-        :style="{ top: `${picker.top}px`, left: `${picker.left}px` }"
+        :style="{ top: `${picker.top}px`, left: `${picker.left}px`, zIndex: picker.z }"
       >
         <li
           v-for="(item, i) in picker.items"
@@ -362,7 +379,7 @@ onBeforeUnmount(() => editor.value?.destroy())
   font-weight: 600;
   padding: 0 0.2em;
 }
-/* Above PrimeVue's dialogs (1100 and up) and the report button (1190). */
+/* Its z-index is set when it opens: above the layer the editor sits in. */
 .mention-picker {
   background: var(--p-content-background);
   border: 1px solid var(--p-content-border-color);
@@ -375,7 +392,6 @@ onBeforeUnmount(() => editor.value?.destroy())
   min-width: 12rem;
   padding: 0.25rem;
   position: fixed;
-  z-index: 1300;
 }
 .mention-picker li {
   border-radius: 4px;
