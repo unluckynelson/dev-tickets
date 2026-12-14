@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
 - Ticket changes can be posted to Slack and Discord, from the board's Settings →
   Integrations. Connect a Slack app's bot token and pick channels from a list, or paste
   a Discord channel's webhook URL. Each destination chooses what it posts: new tickets,
