@@ -13,9 +13,8 @@ A Django app and a Nuxt layer · one versioned release for both
 
 ---
 
-> **Status: 0.x, pre-release.** Dev Tickets runs in production inside
-> [AutoRoster](https://autoroster.co.za), where it replaced Linear in November 2026, and is
-> now extracted here. Standalone, hub and client modes all work and run together in the
+> **Status: 0.x, pre-release.** Dev Tickets runs in production, where it replaced Linear
+> in November 2026. Standalone, hub and client modes all work and run together in the
 > [playground](#development). Nothing is on PyPI or npm until `v1.0.0`; until then,
 > settings and names may still change.
 
@@ -728,7 +727,7 @@ never `latest`, so nobody upgrades to it by accident.
 
 ## Roadmap
 
-- [x] Extract the backend from AutoRoster into `python/`, with tests
+- [x] Extract the backend into `python/`, with tests
 - [x] Extract the Nuxt layer into `nuxt/`
 - [x] Playground app
 - [x] Hub / client mode and the v1 API
