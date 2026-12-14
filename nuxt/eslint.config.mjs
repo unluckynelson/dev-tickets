@@ -1,7 +1,7 @@
 // @ts-check
 import { createConfigForNuxt } from '@nuxt/eslint-config/flat'
 
-// The same rules as the AutoRoster app this came from: Nuxt's Vue + TypeScript
+// Nuxt's Vue + TypeScript
 // config with the stylistic set (no semicolons, single quotes, 2-space indent,
 // trailing commas). Built from @nuxt/eslint-config directly, not the @nuxt/eslint
 // module, so the layer does not hand that module to every host app.

@@ -35,7 +35,7 @@ MAX_INPUT = 4000
 PROMPT = (
     "Write a title for this bug report or feature request in a software product's issue "
     "tracker: 3 to 8 words, plain English, naming the screen and the problem or the wish, "
-    'e.g. "Roster jumps after moving a pattern". The report may be in another language; '
+    'e.g. "Calendar jumps after moving an event". The report may be in another language; '
     "the title is always English. Reply with the title only, no quotes or full stop."
 )
 
@@ -137,7 +137,7 @@ def title(description: str) -> str:
         return ""
 
 
-SAMPLE = "When I export the roster to Excel the totals row is missing for the last week."
+SAMPLE = "When I export the invoices to Excel the totals row is missing for the last week."
 
 
 def probe(found: Setup) -> dict:

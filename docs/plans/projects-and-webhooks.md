@@ -18,11 +18,11 @@ with one extra field.
 ### What a project is
 
 A project is a board of its own within one install: its own **prefix and numbering**
-(`ROSTER-12`, `SHOP-4`), its own **name**, and the **client keys** that file into it.
+(`APP-12`, `SHOP-4`), its own **name**, and the **client keys** that file into it.
 This matches a *team* in Linear rather than a Linear project, because a Linear team
 owns the identifier prefix.
 
-A hub serving AutoRoster and a second app gets one project for each app. Each app's
+A hub serving two apps gets one project for each app. Each app's
 environments (prod, staging, laptops) are still clients, and each client key belongs
 to its app's project.
 

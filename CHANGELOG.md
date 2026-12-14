@@ -104,7 +104,7 @@ versions follow [Semantic Versioning](https://semver.org).
 - `./playground/run.sh --open`: a second install with no mode set, to try setting it up
   from Settings.
 
-- `django-dev-tickets` 0.1.0 (`python/`): the dev-ticket app extracted from AutoRoster, with
+- `django-dev-tickets` 0.1.0 (`python/`): the dev-ticket app as a package, with
   its own GraphQL endpoint (`/devtickets/graphql/`), file views, digest emails, MCP tool
   definitions and the `DEV_TICKETS` settings hooks. Standalone mode only.
 - `nuxt-dev-tickets` 0.1.0 (`nuxt/`): the board, ticket dialog, report widget (with

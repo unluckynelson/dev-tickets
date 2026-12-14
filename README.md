@@ -13,11 +13,6 @@ A Django app and a Nuxt layer · one versioned release for both
 
 ---
 
-> **Status: 0.x, pre-release.** Dev Tickets runs in production, where it replaced Linear
-> in November 2026. Standalone, hub and client modes all work and run together in the
-> [playground](#development). Nothing is on PyPI or npm until `v1.0.0`; until then,
-> settings and names may still change.
-
 ## Why
 
 External trackers have two costs that add up. First, every tester needs a paid seat,
