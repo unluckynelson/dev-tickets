@@ -53,6 +53,7 @@ Dev Tickets stays inside the app:
 | **Notifications** | A bell in your header. Reporter, assignee and commenters follow a ticket automatically, and anyone can follow or unfollow. Each person can switch email on or off. |
 | **Email digest** | Anything still unread after 2 minutes goes out as one email, so someone with the app open gets no mail at all. A run of changes arrives as one message, not ten. |
 | **Slack and Discord** | Post new tickets, lane moves, closes, assignments and comments to Slack channels (picked from a list) or Discord webhooks. On Slack a ticket's changes reply in its own thread. Ticket text is only posted where you allow it. See [Posting to Slack and Discord](#posting-to-slack-and-discord). |
+| **Tickets from Slack** | *Create ticket* in a Slack message's ⋯ menu opens a form filled in from the message. The ticket links back to it, and in a connected channel its changes reply under it. See [Creating tickets from Slack](#creating-tickets-from-slack). |
 | **Attachments** | Images and PDFs open inline; anything else downloads, so an uploaded HTML or SVG file can never run script on your domain. Up to 15 MB each. |
 | **AI assistant tools (MCP)** | `tickets_list`, `tickets_get`, `tickets_create`, `tickets_update`, `tickets_comment`, `tickets_attach`, `tickets_download`, `tickets_link`, `tickets_unlink`, `tickets_team`. Claude, ChatGPT and other assistants can triage and update tickets. |
 | **Shared across environments** | Run one *hub*, and dev, staging and production all file into the same board over an API (see [One board for every environment](#one-board-for-every-environment)). |
@@ -232,13 +233,14 @@ All settings live in one `DEV_TICKETS` dict.
 | `HUB_TIMEOUT` | `10` | `client` mode: seconds to wait for the hub. |
 | `AVATAR` | none | `(user) -> str \| None`. A picture URL, sent to the hub with the person. |
 | `SLACK_TOKEN` | none | A Slack app's bot token (`xoxb-…`) for posting ticket changes. Usually set in Settings → Integrations. Keep it in the environment, never in git. |
+| `SLACK_SIGNING_SECRET` | none | The Slack app's signing secret, which turns on [creating tickets from Slack](#creating-tickets-from-slack). Usually set in Settings → Integrations. Keep it in the environment, never in git. |
 | `CHAT_TIMEOUT` | `5` | Seconds to wait for Slack or Discord. |
 | `CHAT_SEND_INLINE` | `True` | Post from a background thread right after a change. `False` leaves posting to `devtickets_notify`, up to a minute later, for hosts that stop threads when a response is sent. |
 
 `MODE`, `HUB_URL`, `HUB_API_KEY` and `SOURCE` may also be left out and set in the board's
 Settings → Connection instead, `AI_ENDPOINT`, `AI_API_KEY` and `AI_MODEL` in
-Settings → AI, and `SLACK_TOKEN` in Settings → Integrations, where they are stored in the
-database. Whatever
+Settings → AI, and `SLACK_TOKEN` and `SLACK_SIGNING_SECRET` in Settings → Integrations, where they are
+stored in the database. Whatever
 `DEV_TICKETS` sets wins, and shows in Settings as locked.
 
 Frontend (`runtimeConfig.public.devTickets`):
@@ -271,7 +273,8 @@ The gear in the board's top-right corner opens Settings. `?settings=lanes` (or `
   once. Only users passing `CAN_CONFIGURE` may change it, through `devtickets/settings/`
   on the install itself, never forwarded to a hub.
 - **Integrations.** The Slack channels and Discord webhooks that ticket changes are
-  posted to. See [Posting to Slack and Discord](#posting-to-slack-and-discord).
+  posted to, and the setup for [creating tickets from Slack](#creating-tickets-from-slack).
+  See [Posting to Slack and Discord](#posting-to-slack-and-discord).
   `CAN_CONFIGURE` as for the connection.
 - **AI.** The model that writes a ticket's title from its description: the address of
   any OpenAI-compatible chat-completions API, its key (none for a local model) and the
@@ -522,6 +525,41 @@ message straight away.
 Only a hub or a standalone install posts, because that is where changes are recorded. On
 a client, set this up on the hub.
 
+## Creating tickets from Slack
+
+Hover a message in Slack → ⋯ → *Create ticket*. A form opens with the message as the
+description and its first line as the title; choose a priority, assignee and labels and
+submit. The ticket links to the message, shows the channel it came from and is reported by
+whoever filed it. The form then shows the new ticket's link, and the bot replies under the
+message. If the channel is also a destination, the message becomes the ticket's thread, so
+later changes reply there too.
+
+**Setting it up.** Settings → Integrations → *Create tickets from Slack messages* has the
+steps, and a Slack app manifest with your address already in it. In short: create the app
+from that manifest (or replace an existing app's manifest with it), install or reinstall it,
+connect with its bot token, and paste its *Signing Secret* (Basic Information → App
+Credentials). On top of the scopes for posting, it needs:
+
+| Scope | Why |
+| --- | --- |
+| `commands` | Have a message shortcut. |
+| `users:read`, `users:read.email` | Match the person who clicked to somebody on the board, and show names for @mentions in the message. |
+
+Slack sends the shortcut to `/devtickets/slack/interactions/`, so it must reach your Django
+server from the internet over https. Set it up on the hub or a standalone install; a client
+has no tickets of its own and answers 404.
+
+**Who may file.** People are matched on their Slack email, and being in the workspace is not
+enough. Somebody with an account on this install must pass `CAN_ACCESS`. On a hub, somebody
+known only through a client must be on that client's team, as it last reported; that is
+updated when they use the board, so a person removed there can still file from Slack until
+the hub hears about it. Everyone else is told they have no access.
+
+**Limits.** Slack's form holds 3,000 characters, so a longer message is cut. Files stay in
+Slack. The bot can only reply in a private channel it was invited to; the ticket is filed
+either way. Replies in Slack are not copied to the ticket. With `CHAT_SEND_INLINE` off, the
+reply comes only in channels that are destinations.
+
 ## AI assistants (MCP)
 
 ```bash
@@ -566,6 +604,10 @@ hub, so connect assistants to the hub's MCP server. Every environment's tickets 
   escape what people typed, so a ticket titled `<!channel>` or `@everyone` pings nobody.
   The Slack token and Discord webhook URLs are never sent back to the browser, and only
   Discord's own webhook addresses are accepted.
+- **Requests from Slack are checked by signature** (HMAC of the body with the app's signing
+  secret, at most five minutes old) before anything in them is read, and the address
+  answers 404 until the shortcut is set up. Slack is then trusted to say who clicked, so
+  whoever administers the workspace can act as its members here.
 - **Markdown is sanitised on the server** ([nh3](https://github.com/messense/nh3)) before
   it is stored or emailed.
 - **Each change is one transaction** with its history event, so the board and the
@@ -692,6 +734,7 @@ never `latest`, so nobody upgrades to it by accident.
 - [x] Hub / client mode and the v1 API
 - [x] Release workflow (PyPI + npm on tag)
 - [x] Posting ticket changes to Slack and Discord
+- [x] Creating tickets from Slack messages
 - [ ] Projects: several apps on one hub, each with its own prefix and lanes
 
 ## License

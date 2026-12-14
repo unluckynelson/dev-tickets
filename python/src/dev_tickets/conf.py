@@ -70,6 +70,10 @@ DEFAULTS: dict[str, Any] = {
     # Slack bot token (xoxb-...) for posting ticket changes. Usually set in the board's
     # Settings → Integrations instead, with the channels it posts to.
     "SLACK_TOKEN": None,
+    # The same Slack app's signing secret, which proves a request came from Slack. Turns on
+    # the "Create ticket" message shortcut (`slack_inbound.py`). Usually set in the
+    # board's Settings → Integrations instead.
+    "SLACK_SIGNING_SECRET": None,
     # Seconds to wait for Slack or Discord.
     "CHAT_TIMEOUT": 5,
     # Post from a background thread right after a change is saved. False: leave it to
@@ -92,6 +96,7 @@ STORED = {
     "AI_API_KEY": "ai_api_key",
     "AI_MODEL": "ai_model",
     "SLACK_TOKEN": "slack_token",
+    "SLACK_SIGNING_SECRET": "slack_signing_secret",
 }
 
 _TTL = 1.0

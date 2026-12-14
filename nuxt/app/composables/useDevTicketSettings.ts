@@ -77,6 +77,9 @@ export function useDevTicketSettings() {
   const loadChat = () => settingsCall<ChatState>('chat/')
   const saveSlackToken = (token: string) => settingsCall<ChatState>('chat/slack/', { token })
   const disconnectSlack = () => settingsCall<ChatState>('chat/slack/', { off: true })
+  const saveSigningSecret = (signingSecret: string) =>
+    settingsCall<ChatState>('chat/slack/shortcut/', { signingSecret })
+  const turnShortcutOff = () => settingsCall<ChatState>('chat/slack/shortcut/', { off: true })
   async function slackChannels(query: string, fresh = false): Promise<SlackChannel[]> {
     const params = new URLSearchParams({ q: query })
     if (fresh) params.set('fresh', '1')
@@ -96,6 +99,7 @@ export function useDevTicketSettings() {
 
   return {
     loadChat, saveSlackToken, disconnectSlack, slackChannels,
+    saveSigningSecret, turnShortcutOff,
     addSlackChannel, addDiscordWebhook, updateDestination, removeDestination, testDestination,
     fetchLanes, saveLane, reorderLanes, deleteLane,
     loadAi, testAi, saveAi, turnAiOff,

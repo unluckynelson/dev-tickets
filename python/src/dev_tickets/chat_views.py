@@ -6,16 +6,21 @@ the same reason: they act on this install, never a hub. Only a hub or a standalo
 install posts (it is where events are recorded), so on a client they refuse and the
 section says to set it up on the hub.
 
+The "Create ticket" shortcut needs the Slack app's signing secret too. Slack has no call
+that checks one, so only its shape is looked at.
+
 A token is tried (`auth.test`) and a Discord webhook fetched before either is saved,
-and neither is ever sent back in full.
+and no secret is ever sent back in full.
 """
 
 from __future__ import annotations
 
+import re
+
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_http_methods
 
-from . import chat, conf, states
+from . import chat, conf, slack_inbound, states
 from .models import ChatDestination, TrackerSettings
 from .settings_views import _body, _guarded, _refuse
 
@@ -49,6 +54,10 @@ def _state() -> dict:
             "tokenHint": token[:9] if len(token) > 20 else "",
             "workspace": TrackerSettings.load().slack_workspace if token else "",
             "locked": conf.locked("SLACK_TOKEN"),
+            "shortcut": {
+                "hasSecret": bool(slack_inbound.signing_secret()),
+                "locked": conf.locked("SLACK_SIGNING_SECRET"),
+            },
         },
         "topics": [{"key": k, "label": label} for k, label in chat.TOPICS],
         "lanes": [{"id": s.key, "name": s.name} for s in states.all_states()],
@@ -79,7 +88,8 @@ def slack_token(request: HttpRequest) -> JsonResponse:
     data = _body(request)
     row = TrackerSettings.load()
     if data.get("off"):
-        row.slack_token = row.slack_workspace = ""
+        # The shortcut belongs to the same app, and cannot work without its token.
+        row.slack_token = row.slack_workspace = row.slack_signing_secret = ""
     else:
         token = str(data.get("token") or "").strip()
         if not token.startswith("xoxb-"):
@@ -90,6 +100,34 @@ def slack_token(request: HttpRequest) -> JsonResponse:
             return _refuse(f"Not saved: {exc}")
         row.slack_token = token[:200]
         row.slack_workspace = who["workspace"][:200]
+    row.save()
+    conf.clear_cache()
+    return JsonResponse(_state())
+
+
+@require_http_methods(["POST"])
+@_guarded
+def slack_shortcut(request: HttpRequest) -> JsonResponse:
+    """Save the app's signing secret, which turns the "Create ticket" shortcut on, or
+    with `off: true` remove it."""
+    if refused := _not_client():
+        return refused
+    if conf.locked("SLACK_SIGNING_SECRET"):
+        return _refuse("The signing secret is set in this app's settings; change it there.")
+    data = _body(request)
+    row = TrackerSettings.load()
+    if data.get("off"):
+        row.slack_signing_secret = ""
+    else:
+        if not chat.slack_token():
+            return _refuse("Connect Slack first.")
+        secret = str(data.get("signingSecret") or "").strip()
+        if not re.fullmatch(r"[0-9a-zA-Z]{16,200}", secret):
+            return _refuse(
+                "Paste the app's Signing Secret (Basic Information → App Credentials): "
+                "32 letters and digits, not a token."
+            )
+        row.slack_signing_secret = secret
     row.save()
     conf.clear_cache()
     return JsonResponse(_state())

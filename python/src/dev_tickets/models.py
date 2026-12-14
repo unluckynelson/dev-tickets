@@ -136,6 +136,7 @@ class TrackerSettings(TimeStampedModel):
     # for when it was saved (shown, so nobody has to guess which workspace it is).
     slack_token = models.CharField(max_length=200, blank=True)
     slack_workspace = models.CharField(max_length=200, blank=True)
+    slack_signing_secret = models.CharField(max_length=200, blank=True)
 
     class Meta:
         verbose_name_plural = "tracker settings"
@@ -448,4 +449,20 @@ class ChatThread(models.Model):
             models.UniqueConstraint(
                 fields=["destination", "ticket"], name="dev_tickets_unique_chat_thread"
             ),
+        ]
+
+
+class SlackSource(models.Model):
+    """The Slack message a ticket was filed from (`slack_inbound.py`). `view_id` is the
+    form's: Slack sends a form again when it thinks the first try failed, and its
+    being unique is what keeps that from filing a second ticket."""
+
+    ticket = models.OneToOneField(DevTicket, on_delete=models.CASCADE, related_name="slack_source")
+    channel_id = models.CharField(max_length=30)
+    message_ts = models.CharField(max_length=30)
+    view_id = models.CharField(max_length=60, unique=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["channel_id", "message_ts"], name="dev_tickets_slack_message"),
         ]

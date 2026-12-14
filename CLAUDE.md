@@ -66,6 +66,8 @@ Each module starts with a docstring explaining its role and the reasons behind i
 
 **Lanes are data** (`TicketState`, `states.py`, `lanes.py`). Code depends on a lane's `type` (open/completed/canceled/duplicate) and its order, never its name. Tickets store the lane's fixed `key`. Changing a lane's type between open and closed opens or closes the tickets in it.
 
+**Slack goes both ways.** `chat.py` posts changes out through an outbox. `slack_inbound.py` receives the "Create ticket" shortcut: the signature proves it is Slack, `person_for` decides who may file, and everything must answer within Slack's three seconds. The Slack app's scopes are listed in both the README and `nuxt/app/lib/slackManifest.ts`.
+
 **Settings → Connection** is served by plain JSON views in `settings_views.py` under `devtickets/settings/`, not by GraphQL, because GraphQL is forwarded to the hub in client mode and these views must act on the local install.
 
 **Security invariants.** Markdown is sanitised server-side with nh3 before it is stored or emailed. Only images and PDFs are served inline, and every other upload is sent as a download. A ticket's GraphQL `id` is its identifier (`APP-12`).

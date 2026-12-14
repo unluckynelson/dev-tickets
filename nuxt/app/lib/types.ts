@@ -216,7 +216,14 @@ export interface ChatDestination {
 export interface ChatState {
   /** A client posts nothing: the hub records the changes, so it is set up there. */
   client: boolean
-  slack: { hasToken: boolean, tokenHint: string, workspace: string, locked: boolean }
+  slack: {
+    hasToken: boolean
+    tokenHint: string
+    workspace: string
+    locked: boolean
+    /** The "Create ticket" message shortcut: on once the app's signing secret is set. */
+    shortcut: { hasSecret: boolean, locked: boolean }
+  }
   topics: { key: string, label: string }[]
   lanes: { id: string, name: string }[]
   destinations: ChatDestination[]

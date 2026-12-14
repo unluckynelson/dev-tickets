@@ -151,7 +151,10 @@ def slack_token() -> str:
     return str(conf.get("SLACK_TOKEN") or "").strip()
 
 
-def slack_call(method: str, token: str, payload: dict | None = None, *, get: bool = False) -> dict:
+def slack_call(
+    method: str, token: str, payload: dict | None = None, *, get: bool = False,
+    timeout: float | None = None,
+) -> dict:  # fmt: skip
     """A Slack Web API method's answer, or ChatError with Slack's reason."""
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
     url = SLACK_API + method
@@ -164,8 +167,9 @@ def slack_call(method: str, token: str, payload: dict | None = None, *, get: boo
         body = json.dumps(payload or {}).encode()
     try:
         status, answer_headers, raw = transport(
-            "GET" if get else "POST", url, body, headers, _timeout()
-        )
+            "GET" if get else "POST", url, body, headers,
+            _timeout() if timeout is None else timeout,
+        )  # fmt: skip
     except (OSError, ValueError) as exc:
         raise ChatError(f"Could not reach Slack: {exc}") from exc
     data = _json(raw)
@@ -364,6 +368,7 @@ class Post:
     facts: list[str]
     colour: int
     broadcast: bool  # Slack: show a thread reply in the channel too
+    created: bool  # says the ticket was filed, so it must name and link it
 
 
 def compose(dest: ChatDestination, ticket: DevTicket, rows: list[ChatDelivery]) -> Post:
@@ -389,6 +394,7 @@ def compose(dest: ChatDestination, ticket: DevTicket, rows: list[ChatDelivery]) 
         url=digest.ticket_url(ticket.identifier), lines=lines, excerpt=excerpt,
         facts=[f for f in facts if f], colour=COLOURS.get(ticket.state_type, 0x64748B),
         broadcast=any(r.topic == "closed" for r in rows),
+        created=any(e.kind == Kind.CREATED for e in events),
     )  # fmt: skip
 
 
@@ -400,7 +406,10 @@ def slack_message(post: Post, thread_ts: str = "") -> dict:
     lines = "\n".join(slack_escape(line) for line in post.lines)
     text = f"{post.identifier} {post.title}: " + "; ".join(post.lines)
     if thread_ts:
-        section = {"type": "section", "text": {"type": "mrkdwn", "text": lines[:3000]}}
+        # A new ticket already in a thread was filed from that message in Slack, which
+        # says what it is about but not which ticket it became.
+        words = f"{head}\n{lines}" if post.created else lines
+        section = {"type": "section", "text": {"type": "mrkdwn", "text": words[:3000]}}
         message = {"text": slack_escape(text)[:3000], "thread_ts": thread_ts, "blocks": [section]}
         if post.broadcast:
             message["reply_broadcast"] = True

@@ -48,6 +48,8 @@ const connectSlack = () => run(async () => {
   token.value = ''
   return next
 })
+const saveSecret = (secret: string) => run(() => api.saveSigningSecret(secret))
+const turnShortcutOff = () => run(() => api.turnShortcutOff())
 const disconnectSlack = () => run(() => api.disconnectSlack())
 
 async function searchChannels(event: { query: string }) {
@@ -135,7 +137,8 @@ function when(iso: string | null) {
             <p class="help">
               Create a Slack app with the scopes <code>chat:write</code>, <code>chat:write.public</code>,
               <code>channels:read</code> and <code>groups:read</code>, install it, and paste its
-              Bot User OAuth Token.
+              Bot User OAuth Token. To file tickets from Slack as well, use the manifest below,
+              which sets all of it up at once.
             </p>
             <div class="add">
               <Password
@@ -149,6 +152,10 @@ function when(iso: string | null) {
             v-for="d in slackOnes" :key="d.id" :destination="d" :topics="state.topics"
             :lanes="state.lanes" :busy="busy" :tested="tests[d.id]"
             @change="change(d, $event)" @remove="remove(d)" @test="test(d)"
+          />
+          <DevTicketSlackShortcut
+            :connected="state.slack.hasToken" :shortcut="state.slack.shortcut" :busy="busy"
+            @save="saveSecret" @off="turnShortcutOff"
           />
         </section>
 

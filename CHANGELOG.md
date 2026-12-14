@@ -14,6 +14,13 @@ versions follow [Semantic Versioning](https://semver.org).
   text is posted only where *Include ticket text* is on, and attachments never are.
   Posts are sent after the change commits, and `devtickets_notify` retries failures. New
   settings: `SLACK_TOKEN`, `CHAT_TIMEOUT`, `CHAT_SEND_INLINE`. Run `migrate`.
+- Tickets can be created from Slack: *Create ticket* in a message's ⋯ menu opens a form
+  filled in from the message. The ticket links back to it, and in a channel that is also a
+  destination its later changes reply under it. People are matched on their Slack email
+  and need access to the board. Settings → Integrations has the steps and a ready-made
+  Slack app manifest; an app that is already connected must be reinstalled for the new
+  scopes. Slack must be able to reach `/devtickets/slack/interactions/`. New setting:
+  `SLACK_SIGNING_SECRET`. Run `migrate`.
 
 ## [0.4.4] - 2026-12-09
 
