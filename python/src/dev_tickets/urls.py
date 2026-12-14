@@ -11,7 +11,7 @@ from django.urls import path
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET
 
-from . import endpoints, hub, settings_views, views
+from . import chat_views, endpoints, hub, settings_views, views
 
 urlpatterns = [
     path("devtickets/graphql/", endpoints.graphql, name="dev_tickets_graphql"),
@@ -31,6 +31,12 @@ urlpatterns = [
     path("devtickets/settings/clients/", settings_views.add_client),
     path("devtickets/settings/clients/<str:pk>/", settings_views.update_client),
     path("devtickets/settings/clients/<str:pk>/rotate/", settings_views.rotate_client),
+    path("devtickets/settings/chat/", chat_views.chat_state),
+    path("devtickets/settings/chat/slack/", chat_views.slack_token),
+    path("devtickets/settings/chat/slack/channels/", chat_views.slack_channels),
+    path("devtickets/settings/chat/destinations/", chat_views.add_destination),
+    path("devtickets/settings/chat/destinations/<str:pk>/", chat_views.update_destination),
+    path("devtickets/settings/chat/destinations/<str:pk>/test/", chat_views.test_destination),
     path("devtickets/api/v1/graphql/", hub.graphql, name="dev_tickets_hub_graphql"),
     path("devtickets/api/v1/files/attachment/<int:attachment_id>/", hub.attachment_file),
     path("devtickets/api/v1/files/<str:ref>/", hub.upload),

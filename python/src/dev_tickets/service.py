@@ -19,7 +19,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
 from django.utils import timezone
 
-from . import conf, mentions, notify, people, states
+from . import chat, conf, mentions, notify, people, states
 from .models import (
     DevTicket,
     Person,
@@ -151,6 +151,7 @@ def _record(ticket, who, kind, old="", new="", comment=None) -> TicketEvent:
         new=str(new)[:300], comment=comment, source=people.source_of(who),
     )  # fmt: skip
     notify.fan_out(event)
+    chat.enqueue(event)
     return event
 
 

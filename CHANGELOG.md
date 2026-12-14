@@ -6,6 +6,15 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Ticket changes can be posted to Slack and Discord, from the board's Settings →
+  Integrations. Connect a Slack app's bot token and pick channels from a list, or paste
+  a Discord channel's webhook URL. Each destination chooses what it posts: new tickets,
+  lane moves (optionally only into some lanes), closes, assignments, priority changes
+  and comments. On Slack a ticket's later changes reply in its thread. The ticket's own
+  text is posted only where *Include ticket text* is on, and attachments never are.
+  Posts are sent after the change commits, and `devtickets_notify` retries failures. New
+  settings: `SLACK_TOKEN`, `CHAT_TIMEOUT`, `CHAT_SEND_INLINE`. Run `migrate`.
+
 ## [0.4.4] - 2026-12-09
 
 - Opening or closing a ticket on the board keeps your place. Every lane used to jump back

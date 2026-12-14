@@ -41,7 +41,7 @@ Dev Tickets stays inside the app:
 | Feature | What it does |
 | --- | --- |
 | **Kanban board** | Triage → Backlog → Todo → In Progress → Done out of the box; Canceled and Duplicate sit off the board. Drag cards between lanes. Search, filter by reporter / assignee / priority / label, and choose the sort order. |
-| **Settings on the board** | A gear in the board's corner: add, rename, retype, reorder and remove lanes; edit labels; switch your email on or off; set this install up as standalone, hub or client, including the hub's keys; and choose the model that writes titles. See [Settings](#settings). |
+| **Settings on the board** | A gear in the board's corner: add, rename, retype, reorder and remove lanes; edit labels; switch your email on or off; set this install up as standalone, hub or client, including the hub's keys; choose the model that writes titles; and post to Slack and Discord. See [Settings](#settings). |
 | **Deep links** | The open ticket is part of the URL (`/admin/dev-tickets/APP-12`), so a link pastes straight into chat. |
 | **Report widget** | A floating button on every page. Records the page URL and the context you were working in, and takes pasted screenshots and files. |
 | **Highlight on page** | Draw arrows, boxes, circles or freehand on the live page. A screenshot of the marked-up page is attached to the ticket. |
@@ -52,6 +52,7 @@ Dev Tickets stays inside the app:
 | **Full history** | Every change is recorded as an event: state, priority, assignee, labels, title, description, comments. |
 | **Notifications** | A bell in your header. Reporter, assignee and commenters follow a ticket automatically, and anyone can follow or unfollow. Each person can switch email on or off. |
 | **Email digest** | Anything still unread after 2 minutes goes out as one email, so someone with the app open gets no mail at all. A run of changes arrives as one message, not ten. |
+| **Slack and Discord** | Post new tickets, lane moves, closes, assignments and comments to Slack channels (picked from a list) or Discord webhooks. On Slack a ticket's changes reply in its own thread. Ticket text is only posted where you allow it. See [Posting to Slack and Discord](#posting-to-slack-and-discord). |
 | **Attachments** | Images and PDFs open inline; anything else downloads, so an uploaded HTML or SVG file can never run script on your domain. Up to 15 MB each. |
 | **AI assistant tools (MCP)** | `tickets_list`, `tickets_get`, `tickets_create`, `tickets_update`, `tickets_comment`, `tickets_attach`, `tickets_download`, `tickets_link`, `tickets_unlink`, `tickets_team`. Claude, ChatGPT and other assistants can triage and update tickets. |
 | **Shared across environments** | Run one *hub*, and dev, staging and production all file into the same board over an API (see [One board for every environment](#one-board-for-every-environment)). |
@@ -121,7 +122,8 @@ urlpatterns = [
 python manage.py migrate dev_tickets
 ```
 
-Send the email digest once a minute, from cron, a systemd timer or Celery beat:
+Send the email digest once a minute, from cron, a systemd timer or Celery beat. The same
+run retries Slack and Discord posts that failed:
 
 ```bash
 python manage.py devtickets_notify
@@ -229,10 +231,14 @@ All settings live in one `DEV_TICKETS` dict.
 | `SOURCE` | — | `client` mode: shown on each ticket, e.g. `"staging"`. |
 | `HUB_TIMEOUT` | `10` | `client` mode: seconds to wait for the hub. |
 | `AVATAR` | none | `(user) -> str \| None`. A picture URL, sent to the hub with the person. |
+| `SLACK_TOKEN` | none | A Slack app's bot token (`xoxb-…`) for posting ticket changes. Usually set in Settings → Integrations. Keep it in the environment, never in git. |
+| `CHAT_TIMEOUT` | `5` | Seconds to wait for Slack or Discord. |
+| `CHAT_SEND_INLINE` | `True` | Post from a background thread right after a change. `False` leaves posting to `devtickets_notify`, up to a minute later, for hosts that stop threads when a response is sent. |
 
 `MODE`, `HUB_URL`, `HUB_API_KEY` and `SOURCE` may also be left out and set in the board's
-Settings → Connection instead, and `AI_ENDPOINT`, `AI_API_KEY` and `AI_MODEL` in
-Settings → AI, where they are stored in the database. Whatever
+Settings → Connection instead, `AI_ENDPOINT`, `AI_API_KEY` and `AI_MODEL` in
+Settings → AI, and `SLACK_TOKEN` in Settings → Integrations, where they are stored in the
+database. Whatever
 `DEV_TICKETS` sets wins, and shows in Settings as locked.
 
 Frontend (`runtimeConfig.public.devTickets`):
@@ -245,7 +251,7 @@ Frontend (`runtimeConfig.public.devTickets`):
 ## Settings
 
 The gear in the board's top-right corner opens Settings. `?settings=lanes` (or `labels`,
-`notifications`, `connection`, `ai`) on the board's URL opens it on that tab; the bell's
+`notifications`, `connection`, `ai`, `integrations`) on the board's URL opens it on that tab; the bell's
 "Notification settings" link uses that.
 
 - **Lanes.** Each lane has a name, a type and an *on board* switch, and lanes run in the
@@ -264,6 +270,9 @@ The gear in the board's top-right corner opens Settings. `?settings=lanes` (or `
   rotate, revoke or set read-only the keys other environments use. A new key is shown
   once. Only users passing `CAN_CONFIGURE` may change it, through `devtickets/settings/`
   on the install itself, never forwarded to a hub.
+- **Integrations.** The Slack channels and Discord webhooks that ticket changes are
+  posted to. See [Posting to Slack and Discord](#posting-to-slack-and-discord).
+  `CAN_CONFIGURE` as for the connection.
 - **AI.** The model that writes a ticket's title from its description: the address of
   any OpenAI-compatible chat-completions API, its key (none for a local model) and the
   model's name, with buttons that fill in OpenAI, Gemini, Anthropic, OpenRouter and
@@ -459,6 +468,60 @@ choose Client, enter `http://localhost:3300` and that key, and save.
 
 ---
 
+## Posting to Slack and Discord
+
+Settings → Integrations posts ticket changes to chat. Each **destination** is a Slack
+channel or a Discord webhook, and chooses what it posts:
+
+| Topic | Posted when |
+| --- | --- |
+| New tickets | A ticket is filed. |
+| Moved to another lane | A ticket changes lane. You can narrow this to some lanes, e.g. only *In Review*. |
+| Closed | A ticket moves into a *completed*, *canceled* or *duplicate* lane. |
+| Assigned | A ticket is assigned or unassigned. |
+| Priority changed | |
+| Comments | Someone comments. |
+
+New destinations post new tickets, closes and comments. Edits to a title, description,
+labels, links or files stay in the bell. Several changes saved at once (a move and a new
+assignee) are one message.
+
+**Slack.** Create a Slack app ([api.slack.com/apps](https://api.slack.com/apps) → *From
+scratch*), add these bot token scopes under *OAuth & Permissions*, and install it:
+
+| Scope | Why |
+| --- | --- |
+| `chat:write` | Post messages. |
+| `chat:write.public` | Post to public channels without inviting the bot. |
+| `channels:read` | List public channels to pick from. |
+| `groups:read` | List private channels the bot was invited to. |
+
+Paste its *Bot User OAuth Token* (`xoxb-…`) into Settings → Integrations. It is checked
+with Slack before it is saved, and then pick channels from the list. A private channel
+needs `/invite @your-app` first. A ticket's first post starts a thread, and later changes
+reply in it. A close is also shown in the channel.
+
+**Discord.** In the channel's settings → Integrations → Webhooks, create a webhook, copy
+its URL and paste it into Settings → Integrations. Each change is a message of its own,
+coloured by the ticket's lane.
+
+**What is posted.** A post has the ticket's identifier and title (linked to the board
+when `BOARD_URL` is set), what changed and who changed it, and the ticket's lane,
+priority, assignee and source. A channel reaches people your `CAN_ACCESS` never checked,
+so the ticket's **own text** (its description, a comment's words, the context it was
+filed from) is added only where *Include ticket text* is on. Attachments are never
+posted.
+
+**Delivery.** A change is queued in the same transaction that saves it, and posted from a
+background thread once it commits, so Slack or Discord being slow never slows a save.
+`devtickets_notify` retries a failed post after 1, 5, 30 and 120 minutes and then gives
+up, and it respects a service's rate limits. A change still unposted after two days is
+dropped. The last failure shows on its destination in Settings, and *Send test* posts a
+message straight away.
+
+Only a hub or a standalone install posts, because that is where changes are recorded. On
+a client, set this up on the hub.
+
 ## AI assistants (MCP)
 
 ```bash
@@ -499,6 +562,10 @@ hub, so connect assistants to the hub's MCP server. Every environment's tickets 
 - **Uploads are never trusted.** Only images and PDFs are served inline. Everything else
   is sent as a download, because an HTML or SVG file opened on your domain would run
   script with the viewer's session.
+- **Chat posts carry no ticket text unless you allow it**, never carry attachments, and
+  escape what people typed, so a ticket titled `<!channel>` or `@everyone` pings nobody.
+  The Slack token and Discord webhook URLs are never sent back to the browser, and only
+  Discord's own webhook addresses are accepted.
 - **Markdown is sanitised on the server** ([nh3](https://github.com/messense/nh3)) before
   it is stored or emailed.
 - **Each change is one transaction** with its history event, so the board and the
@@ -624,9 +691,8 @@ never `latest`, so nobody upgrades to it by accident.
 - [x] Playground app
 - [x] Hub / client mode and the v1 API
 - [x] Release workflow (PyPI + npm on tag)
-- [ ] AutoRoster moved onto the package: `v1.0.0`
-- [ ] Projects: several apps on one hub
-- [ ] Webhooks (Slack, Discord) on state changes
+- [x] Posting ticket changes to Slack and Discord
+- [ ] Projects: several apps on one hub, each with its own prefix and lanes
 
 ## License
 

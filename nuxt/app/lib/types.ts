@@ -165,7 +165,7 @@ export interface TicketChanges {
 }
 
 /** A tab of the board's Settings dialog; `?settings=<tab>` on the board opens it. */
-export type SettingsTab = 'lanes' | 'labels' | 'notifications' | 'connection' | 'ai'
+export type SettingsTab = 'lanes' | 'labels' | 'notifications' | 'connection' | 'ai' | 'integrations'
 
 /** Settings → AI: the model that writes ticket titles, over an OpenAI-compatible API. */
 export interface AiState {
@@ -190,3 +190,38 @@ export interface AiTest {
   /** The title written for a sample report. */
   title?: string
 }
+
+/** A Slack channel or Discord webhook that ticket changes are posted to. */
+export interface ChatDestination {
+  id: string
+  kind: 'slack' | 'discord'
+  /** "#eng-bugs" for Slack; the webhook's name for Discord. */
+  name: string
+  channelId: string
+  /** The end of a Discord webhook's URL; the URL itself is never sent back. */
+  urlHint: string
+  /** Topic keys, from `ChatState.topics`. */
+  events: string[]
+  /** Lane ids narrowing "moved"; empty means any lane. */
+  lanes: string[]
+  /** Post the ticket's description and comments, not only what changed. */
+  includeText: boolean
+  enabled: boolean
+  lastOkAt: string | null
+  lastError: string
+  lastErrorAt: string | null
+}
+
+/** `/devtickets/settings/chat/`: Settings → Integrations. */
+export interface ChatState {
+  /** A client posts nothing: the hub records the changes, so it is set up there. */
+  client: boolean
+  slack: { hasToken: boolean, tokenHint: string, workspace: string, locked: boolean }
+  topics: { key: string, label: string }[]
+  lanes: { id: string, name: string }[]
+  destinations: ChatDestination[]
+}
+
+export interface SlackChannel { id: string, name: string, private: boolean, member: boolean }
+
+export interface ChatTest { ok: boolean, message: string }

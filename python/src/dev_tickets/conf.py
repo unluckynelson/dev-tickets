@@ -67,6 +67,14 @@ DEFAULTS: dict[str, Any] = {
     "HUB_TIMEOUT": 10,
     # (user) -> str | None. A picture of the user, sent to the hub with each request.
     "AVATAR": None,
+    # Slack bot token (xoxb-...) for posting ticket changes. Usually set in the board's
+    # Settings → Integrations instead, with the channels it posts to.
+    "SLACK_TOKEN": None,
+    # Seconds to wait for Slack or Discord.
+    "CHAT_TIMEOUT": 5,
+    # Post from a background thread right after a change is saved. False: leave it to
+    # `devtickets_notify` (up to a minute later), for hosts that stop threads early.
+    "CHAT_SEND_INLINE": True,
 }
 
 # Settings a client cannot run without.
@@ -83,6 +91,7 @@ STORED = {
     "AI_ENDPOINT": "ai_endpoint",
     "AI_API_KEY": "ai_api_key",
     "AI_MODEL": "ai_model",
+    "SLACK_TOKEN": "slack_token",
 }
 
 _TTL = 1.0

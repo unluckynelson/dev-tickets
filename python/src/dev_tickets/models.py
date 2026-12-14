@@ -132,6 +132,10 @@ class TrackerSettings(TimeStampedModel):
     ai_endpoint = models.URLField(max_length=500, blank=True)
     ai_api_key = models.CharField(max_length=500, blank=True)
     ai_model = models.CharField(max_length=200, blank=True)
+    # Settings → Integrations: the Slack bot's token, and the workspace it answered
+    # for when it was saved (shown, so nobody has to guess which workspace it is).
+    slack_token = models.CharField(max_length=200, blank=True)
+    slack_workspace = models.CharField(max_length=200, blank=True)
 
     class Meta:
         verbose_name_plural = "tracker settings"
@@ -371,3 +375,77 @@ class TicketAttachment(TimeStampedModel):
 
     class Meta:
         ordering = ["created_at", "pk"]
+
+
+class ChatDestination(TimeStampedModel):
+    """A Slack channel or a Discord webhook that ticket changes are posted to (`chat.py`).
+
+    `events` are the topics it posts (`chat.TOPICS`); `lanes`, lane keys narrowing
+    "moved" (empty: any lane). Ticket text (a description, a comment) goes out only
+    with `include_text`: a channel reaches people the board's `CAN_ACCESS` never
+    asked about. `sending_until` is a short lease, so the thread started after a
+    save and the cron run never post the same thing twice.
+    """
+
+    class Kind(models.TextChoices):
+        SLACK = "slack", "Slack"
+        DISCORD = "discord", "Discord"
+
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    name = models.CharField(max_length=100)
+    slack_channel_id = models.CharField(max_length=30, blank=True)
+    discord_url = models.CharField(max_length=300, blank=True)  # a secret
+    events = models.JSONField(default=list)
+    lanes = models.JSONField(default=list, blank=True)
+    include_text = models.BooleanField(default=False)
+    enabled = models.BooleanField(default=True)
+    last_ok_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=300, blank=True)
+    last_error_at = models.DateTimeField(null=True, blank=True)
+    sending_until = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["kind", "name", "pk"]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.name}"
+
+
+class ChatDelivery(models.Model):
+    """The outbox: one event still to be posted to one destination. Written in the
+    event's own transaction, so a change that rolls back posts nothing; deleted once
+    posted, given up on or too old to be news."""
+
+    destination = models.ForeignKey(
+        ChatDestination, on_delete=models.CASCADE, related_name="deliveries"
+    )
+    event = models.ForeignKey(TicketEvent, on_delete=models.CASCADE, related_name="+")
+    topic = models.CharField(max_length=12)
+    created_at = models.DateTimeField(default=timezone.now)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["destination", "event"], name="dev_tickets_unique_chat_delivery"
+            ),
+        ]
+
+
+class ChatThread(models.Model):
+    """Slack: the message a ticket's later changes reply under, per channel."""
+
+    destination = models.ForeignKey(
+        ChatDestination, on_delete=models.CASCADE, related_name="threads"
+    )
+    ticket = models.ForeignKey(DevTicket, on_delete=models.CASCADE, related_name="+")
+    ts = models.CharField(max_length=30)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["destination", "ticket"], name="dev_tickets_unique_chat_thread"
+            ),
+        ]
