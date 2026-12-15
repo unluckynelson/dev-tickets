@@ -46,13 +46,26 @@ export function timeAgo(iso: string, now = Date.now()): string {
   return `${Math.round(days / 365.25)}y ago`
 }
 
+/** "5 minutes ago", "2 days ago": timeAgo spelled out, where there is room. */
+export function timeAgoLong(iso: string, now = Date.now()): string {
+  const mins = Math.round((now - new Date(iso).getTime()) / 60000)
+  if (mins < 1) return 'just now'
+  const days = Math.round(mins / (60 * 24))
+  const [n, unit]: [number, string] = mins < 60
+    ? [mins, 'minute']
+    : mins < 60 * 24
+      ? [Math.round(mins / 60), 'hour']
+      : days < 30
+        ? [days, 'day']
+        : days < 365
+          ? [Math.round(days / 30.44), 'month']
+          : [Math.round(days / 365.25), 'year']
+  return `${n} ${unit}${n === 1 ? '' : 's'} ago`
+}
+
 /** A date and time in the reader's own locale. */
 export function dateTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-}
-
-export function date(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
 }
 
 export function errorText(e: unknown): string {

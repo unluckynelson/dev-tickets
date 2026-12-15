@@ -2,7 +2,7 @@
 // Comments and history, interleaved by time, then the reply box. Your own comments
 // can be edited or deleted. Everyone following the ticket hears about a comment.
 // Adding or deleting one emits `changed` and the dialog reloads the ticket.
-import { dateTime, errorText, initials } from '../lib/helpers'
+import { dateTime, errorText, initials, timeAgoLong } from '../lib/helpers'
 import type { IssueComment, IssueDetail, TicketEvent } from '../lib/types'
 
 const props = defineProps<{ detail: IssueDetail }>()
@@ -70,8 +70,17 @@ async function remove(comment: IssueComment) {
   }
 }
 
+// Times read "3 hours ago", with the date and time on hover. A clock ticking each
+// minute keeps them true while the ticket stays open.
+const now = ref(Date.now())
+let clock: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  clock = setInterval(() => (now.value = Date.now()), 60_000)
+})
+onBeforeUnmount(() => clearInterval(clock))
+
 function when(iso: string): string {
-  return dateTime(iso)
+  return timeAgoLong(iso, now.value)
 }
 </script>
 
@@ -85,7 +94,8 @@ function when(iso: string): string {
             <Avatar :label="initials(entry.comment.authorName)" shape="circle" class="who" />
             <strong>{{ entry.comment.authorName }}</strong>
             <small class="muted">
-              {{ when(entry.comment.createdAt) }}<template v-if="entry.comment.editedAt"> · edited</template>
+              <span v-tooltip.top="dateTime(entry.comment.createdAt)">{{ when(entry.comment.createdAt) }}</span>
+              <span v-if="entry.comment.editedAt" v-tooltip.top="`Edited ${dateTime(entry.comment.editedAt)}`"> · edited</span>
             </small>
             <span class="grow" />
             <template v-if="entry.comment.mine && editingId !== entry.comment.id">
@@ -105,7 +115,7 @@ function when(iso: string): string {
         <div v-else class="event">
           <i class="pi pi-circle-fill" />
           <span>{{ entry.event!.summary }}</span>
-          <small class="muted">{{ when(entry.event!.createdAt) }}</small>
+          <small v-tooltip.top="dateTime(entry.event!.createdAt)" class="muted">{{ when(entry.event!.createdAt) }}</small>
         </div>
       </li>
     </ul>

@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- A ticket's comments, history and *Reported by* line show how long ago each happened ("3 hours ago"),
+  with the date and time on hover. Hovering *edited* shows when a comment was edited.
 - A screenshot clicked in a ticket opened from the bell shows over the ticket, not
   behind it.
 

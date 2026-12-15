@@ -2,7 +2,7 @@
 // The ticket's pickers: lane, priority, assignee and labels, plus who reported it
 // and whether you follow it. Each picker saves on change and hands the result up;
 // the dialog owns the ticket.
-import { date } from '../lib/helpers'
+import { dateTime, timeAgoLong } from '../lib/helpers'
 import type { IssueDetail } from '../lib/types'
 
 const props = defineProps<{ detail: IssueDetail }>()
@@ -94,7 +94,7 @@ const pagePath = computed(() => {
         Reported by <strong>{{ detail.reporterName || 'unknown' }}</strong>
         <template v-if="detail.contextLabel"> in {{ detail.contextLabel }}</template>
         <template v-if="detail.source"> · from {{ detail.source }}</template>
-        · {{ date(detail.createdAt) }}
+        · <span v-tooltip.top="dateTime(detail.createdAt)">{{ timeAgoLong(detail.createdAt) }}</span>
       </span>
       <a
         v-if="detail.pageUrl" v-tooltip.bottom="detail.pageUrl" :href="detail.pageUrl" target="_blank"
