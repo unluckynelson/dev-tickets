@@ -8,6 +8,25 @@ const { attachmentUrl } = useDevTickets()
 
 const current = computed(() => (index.value === null ? null : props.images[index.value] ?? null))
 
+/**
+ * Above every layer on the page, worked out each time it opens. PrimeVue stacks a
+ * dialog on the last overlay it knows of, so a ticket opened from the bell while
+ * its panel is still closing sits far above the usual 1100, and a fixed z-index
+ * left the screenshot behind the dialog.
+ */
+const z = ref(2000)
+function topLayer(): number {
+  let top = 2000
+  for (const node of Array.from(document.body.children)) {
+    const value = Number.parseInt(getComputedStyle(node).zIndex, 10)
+    if (value >= top) top = value + 1
+  }
+  return top
+}
+watch(() => current.value !== null, (open) => {
+  if (open) z.value = topLayer()
+})
+
 function step(by: number) {
   if (index.value === null || props.images.length < 2) return
   index.value = (index.value + by + props.images.length) % props.images.length
@@ -32,7 +51,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key, true))
 
 <template>
   <Teleport to="body">
-    <div v-if="current" class="lightbox" @click.self="close">
+    <div v-if="current" class="lightbox" :style="{ zIndex: z }" @click.self="close">
       <div class="top">
         <span class="name">{{ current.name }}<template v-if="images.length > 1"> · {{ index! + 1 }} of {{ images.length }}</template></span>
         <a
@@ -56,7 +75,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key, true))
 </template>
 
 <style scoped>
-/* Above PrimeVue's dialogs (z ~1100). */
+/* Its z-index is set when it opens: above every layer on the page. */
 .lightbox {
   align-items: center;
   background: rgb(10 14 22 / 88%);
@@ -65,7 +84,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key, true))
   justify-content: center;
   padding: 3.5rem 4rem 1.5rem;
   position: fixed;
-  z-index: 2000;
 }
 .shot {
   border-radius: 4px;

@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- A screenshot clicked in a ticket opened from the bell shows over the ticket, not
+  behind it.
+
 ## [0.5.0] - 2026-12-14
 
 - Ticket changes can be posted to Slack and Discord, from the board's Settings →
