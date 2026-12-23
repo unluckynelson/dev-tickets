@@ -29,7 +29,8 @@ def server():
 def test_every_tool_is_registered_with_the_prefix(server):
     assert set(server) == {
         "tickets_team", "tickets_list", "tickets_get", "tickets_create", "tickets_update",
-        "tickets_comment", "tickets_attach", "tickets_download", "tickets_link", "tickets_unlink",
+        "tickets_comment", "tickets_attach", "tickets_upload_link", "tickets_download",
+        "tickets_link", "tickets_unlink",
     }  # fmt: skip
 
 
@@ -144,10 +145,12 @@ def test_an_assistant_downloads_what_tickets_get_lists(server, lead):
 
     got = server["tickets_download"](lead, attachment=image["id"])
     assert got["ticket"] == "APP-1" and got["content_type"] == "image/png"
-    assert base64.b64decode(got["content_base64"]) == PNG and "text" not in got
+    assert got["url"].startswith("https://app.example.com/devtickets-files/signed/download/")
+    # Registered without inline_images: the link only, never base64 as text.
+    assert "image" not in got and "text" not in got and "content_base64" not in got
 
     got = server["tickets_download"](lead, attachment=log["id"])
-    assert got["text"] == "Traceback é\n" and "content_base64" not in got
+    assert got["text"] == "Traceback é\n" and got["url"]
 
 
 def test_download_refusals(server, lead, outsider):

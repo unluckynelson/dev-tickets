@@ -466,3 +466,12 @@ class SlackSource(models.Model):
         indexes = [
             models.Index(fields=["channel_id", "message_ts"], name="dev_tickets_slack_message"),
         ]
+
+
+class UsedUploadLink(models.Model):
+    """An upload link that has been spent (`signed.py`). Its nonce being unique is what
+    makes the link single-use, even when two requests race. Rows older than a link's
+    lifetime are pruned as new ones are added."""
+
+    nonce = models.CharField(max_length=40, unique=True)
+    used_at = models.DateTimeField(auto_now_add=True, db_index=True)

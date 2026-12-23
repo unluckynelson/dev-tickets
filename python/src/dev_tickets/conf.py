@@ -31,6 +31,9 @@ DEFAULTS: dict[str, Any] = {
     "TEAM_NAME": "Dev",
     # Absolute URL of the board; email links are BOARD_URL + "/" + identifier.
     "BOARD_URL": "",
+    # Origin (https://app.example.com) where devtickets-files/ is reachable from outside,
+    # for the signed file links the AI tools hand out. None: BOARD_URL's origin.
+    "PUBLIC_URL": None,
     # (user) -> bool. Who may see the board, file tickets and hold one.
     "CAN_ACCESS": "dev_tickets.defaults.can_access",
     # (user) -> bool. Who may change the mode and hub connection in Settings.

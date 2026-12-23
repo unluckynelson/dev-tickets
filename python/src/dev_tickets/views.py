@@ -53,13 +53,20 @@ def attachment_file(request: HttpRequest, attachment_id: int) -> FileResponse:
     attachment = TicketAttachment.objects.filter(pk=attachment_id).first()
     if attachment is None or not attachment.file:
         raise Http404
-    inline = attachment.content_type in INLINE_TYPES and request.GET.get("download") != "1"
+    response = serve(attachment, download=request.GET.get("download") == "1")
+    response["Cache-Control"] = "private, max-age=300"
+    return response
+
+
+def serve(attachment: TicketAttachment, download: bool = False) -> FileResponse:
+    """The attachment's bytes: inline only for `INLINE_TYPES`, else as a download.
+    Also used by the signed links (`signed.py`)."""
+    inline = attachment.content_type in INLINE_TYPES and not download
     response = FileResponse(
         attachment.file.open("rb"),
         content_type=attachment.content_type if inline else "application/octet-stream",
         as_attachment=not inline,
         filename=attachment.name,
     )
-    response["Cache-Control"] = "private, max-age=300"
     response["X-Content-Type-Options"] = "nosniff"
     return response

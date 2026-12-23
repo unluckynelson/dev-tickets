@@ -49,7 +49,7 @@ Dev Tickets stays inside the app:
 | **Slack and Discord** | Post new tickets, lane moves, closes, assignments and comments to Slack channels (picked from a list) or Discord webhooks. On Slack a ticket's changes reply in its own thread. Ticket text is only posted where you allow it. See [Posting to Slack and Discord](#posting-to-slack-and-discord). |
 | **Tickets from Slack** | *Create ticket* in a Slack message's ⋯ menu opens a form filled in from the message. The ticket links back to it, and in a connected channel its changes reply under it. See [Creating tickets from Slack](#creating-tickets-from-slack). |
 | **Attachments** | Images and PDFs open inline; anything else downloads, so an uploaded HTML or SVG file can never run script on your domain. Up to 15 MB each. |
-| **AI assistant tools (MCP)** | `tickets_list`, `tickets_get`, `tickets_create`, `tickets_update`, `tickets_comment`, `tickets_attach`, `tickets_download`, `tickets_link`, `tickets_unlink`, `tickets_team`. Claude, ChatGPT and other assistants can triage and update tickets. |
+| **AI assistant tools (MCP)** | `tickets_list`, `tickets_get`, `tickets_create`, `tickets_update`, `tickets_comment`, `tickets_attach`, `tickets_upload_link`, `tickets_download`, `tickets_link`, `tickets_unlink`, `tickets_team`. Claude, ChatGPT and other assistants can triage and update tickets, see screenshots and attach files. |
 | **Shared across environments** | Run one *hub*, and dev, staging and production all file into the same board over an API (see [One board for every environment](#one-board-for-every-environment)). |
 
 ## Screenshots
@@ -207,6 +207,7 @@ All settings live in one `DEV_TICKETS` dict.
 | `MODE` | `"standalone"` | `standalone`, `hub` or `client`. See [below](#one-board-for-every-environment). |
 | `PREFIX` | `"DEV"` | Identifier prefix: `DEV-12`. |
 | `BOARD_URL` | `""` | Absolute URL of the board, used for links in emails. |
+| `PUBLIC_URL` | `BOARD_URL`'s origin | Origin (`https://app.example.com`) where `/devtickets-files/` reaches Django, for the [signed file links](#files-without-the-bytes-passing-through-the-model) the AI tools hand out. Only the scheme and host are used. Set it when the board is on a different host from the backend. |
 | `CAN_ACCESS` | active superusers | `(user) -> bool`. Who may see the board, file tickets and get notifications. |
 | `CAN_CONFIGURE` | `CAN_ACCESS` | `(user) -> bool`. Who may change the connection (mode, hub, keys) in Settings. |
 | `TEAM` | active superusers | `() -> QuerySet` of users. Who can be assigned a ticket. |
@@ -578,12 +579,84 @@ register_tools(my_mcp_server, prefix="tickets_")
 | `tickets_create` | File a ticket. |
 | `tickets_update` | State, priority, assignee, labels, title, description. |
 | `tickets_comment` | Reply on a ticket. |
-| `tickets_attach` | Attach a file (base64), within `MAX_ATTACHMENT_MB`. |
-| `tickets_download` | One attachment's contents: text as text, anything else base64. |
+| `tickets_attach` | Attach a file sent in the call: `content_text` for markdown, logs and other text, or `content_base64` for a small binary file. Exactly one. |
+| `tickets_upload_link` | A one-use signed URL and the `curl` command that uploads a file from disk to a ticket. |
+| `tickets_download` | A signed URL for one attachment, plus what can be shown inline: text, a PDF's text, or a downscaled image. |
 | `tickets_link` / `tickets_unlink` | Related, blocks, duplicate of. |
 
 In client mode `register_tools` refuses (`ImproperlyConfigured`): the tickets live on the
 hub, so connect assistants to the hub's MCP server. Every environment's tickets are there.
+
+### Files without the bytes passing through the model
+
+A screenshot sent as base64 inside a tool result is far bigger than the file, often more
+than a client reads in one result, and the model sees characters, not a picture. So the
+file tools hand out links instead:
+
+- **`tickets_download`** returns a signed URL for that one attachment, valid for 10
+  minutes and needing no login, and a ready `curl -o <name> <url>`. An assistant with a
+  shell (Claude Code, for example) fetches the file and opens it with its own tools. For
+  an assistant without a shell (claude.ai) the result also carries what can be shown:
+  - text files as text (the first 100,000 characters);
+  - a PDF's extracted text (the first 20,000 characters, with a note when cut);
+  - an image downscaled to 1600 px on its long side, as a JPEG of at most 200 KB, sent as
+    an MCP `image` block (see below);
+  - anything else: the link only.
+- **`tickets_upload_link(ticket, filename, content_type?)`** returns a one-use signed URL,
+  valid for 10 minutes, and the command that sends the file:
+  `curl -fsS -F file=@login.png https://…/devtickets-files/signed/upload/<token>/`.
+  The upload goes through the same service as the board's, so the history, followers and
+  notifications are the same, attributed to whoever asked for the link, within
+  `MAX_ATTACHMENT_MB`. It answers `201 {"attachment": "<id>", "ticket": "APP-12", …}`.
+- **`tickets_attach`** takes `content_text` for text, so a markdown file or a log needs no
+  base64.
+
+The tool descriptions tell the model to prefer the link and `curl` when it can run shell
+commands. There is deliberately no "attach from a URL": the server would fetch whatever
+address it was given, which is a server-side request forgery risk.
+
+**Images as image blocks.** A tool handler returns a dict, and most hosts send it to the
+model as JSON text. An image belongs in its own MCP `image` content block, so it is only
+included when the host asks for it and renders it:
+
+```python
+from dev_tickets.mcp import content_blocks, register_tools
+
+def register(name, description, schema, handler):
+    def call(user, **arguments):
+        return {"content": content_blocks(handler(user, **arguments)), "isError": False}
+    my_mcp_server.add_tool(name, description, schema, call)
+
+register_tools(register, prefix="tickets_", inline_images=True)
+```
+
+`content_blocks(result)` returns the result as a JSON text block, followed by an `image`
+block when there is one. Without `inline_images=True`, `tickets_download` gives an image as
+the link only, never as base64 text.
+
+Image previews need [Pillow](https://python-pillow.org) and PDF text needs
+[pypdf](https://pypdf.readthedocs.io); the `mcp` extra installs both. Without them those
+files get the link only.
+
+**The signed endpoints.** Both live under `/devtickets-files/`, so a proxy that already
+sends that prefix to Django needs no new rule. They take no session cookie and no CSRF
+token: the token in the path is the whole credential.
+
+```
+GET  /devtickets-files/signed/download/<token>/    the one attachment the token names
+POST /devtickets-files/signed/upload/<token>/      multipart, exactly one "file" field
+```
+
+| Answer | When |
+| --- | --- |
+| `403` | The token was altered, is for the other endpoint, or its user no longer passes `CAN_ACCESS`. |
+| `410` | The token has expired, or the upload link was already used. |
+| `404` | The attachment or ticket is gone, or this install is a client (the files are on the hub). |
+| `413` | The upload is over `MAX_ATTACHMENT_MB`. The link can still be used. |
+| `400` | No file, or more than one. |
+
+Links are built from `PUBLIC_URL`, or `BOARD_URL`'s origin when it is not set. With
+neither, the tools return a path and tell the model so.
 
 ---
 
@@ -606,8 +679,12 @@ hub, so connect assistants to the hub's MCP server. Every environment's tickets 
   it is stored or emailed.
 - **Each change is one transaction** with its history event, so the board and the
   history cannot disagree.
+- **Signed file links are narrow.** A download link opens one attachment and an upload
+  link adds one file to one ticket, once. Both expire after 10 minutes, are signed with
+  `SECRET_KEY` (a separate salt for each kind), and stop working if the user who asked loses
+  access. Files fetched through them follow the same inline rules as the board.
 - **Proxy prefixes.** If a reverse proxy sends only some paths to Django, add
-  `/devtickets/` and `/devtickets-files/` to it. If you don't, uploads go to your frontend
+  `/devtickets/` and `/devtickets-files/` to it (the signed links are under the second). If you don't, uploads go to your frontend
   server and fail with an error that doesn't mention Dev Tickets.
 
 ---

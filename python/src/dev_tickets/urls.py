@@ -3,6 +3,9 @@
 `devtickets-files/` is its own prefix, apart from the GraphQL endpoint, so a reverse
 proxy that sends only some paths to Django can route uploads by prefix.
 
+`devtickets-files/signed/` holds the signed download and upload links the AI tools
+hand out (`signed.py`), under the files prefix so such a proxy needs no new rule.
+
 `devtickets/slack/interactions/` is where Slack sends the "Create ticket" shortcut
 (`slack_inbound.py`); it answers 404 until that is set up.
 
@@ -14,7 +17,7 @@ from django.urls import path
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET
 
-from . import chat_views, endpoints, hub, settings_views, slack_inbound, views
+from . import chat_views, endpoints, hub, settings_views, signed, slack_inbound, views
 
 urlpatterns = [
     path("devtickets/graphql/", endpoints.graphql, name="dev_tickets_graphql"),
@@ -24,6 +27,15 @@ urlpatterns = [
         name="dev_tickets_csrf",
     ),
     path("devtickets-files/attachment/<int:attachment_id>/", endpoints.attachment_file),
+    # Signed links for AI assistants (`signed.py`): no session, the token is the credential.
+    path(
+        "devtickets-files/signed/download/<str:token>/", signed.download,
+        name="dev_tickets_signed_download",
+    ),
+    path(
+        "devtickets-files/signed/upload/<str:token>/", signed.upload,
+        name="dev_tickets_signed_upload",
+    ),
     path("devtickets-files/<str:ref>/", endpoints.upload),
     # The Settings dialog's Connection section: always this install, never forwarded.
     path("devtickets/settings/", settings_views.settings_state),

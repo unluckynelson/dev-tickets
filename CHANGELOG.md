@@ -6,6 +6,21 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- AI assistants can see screenshots and move files without the bytes passing through the
+  model. `tickets_download` now returns a signed link to the one attachment (10 minutes,
+  no login) and a `curl` command. Alongside it come text files as text, a PDF's extracted
+  text, and, for hosts that render MCP content blocks, the image downscaled to a 1600 px
+  JPEG of at most 200 KB (`register_tools(..., inline_images=True)` and
+  `dev_tickets.mcp.content_blocks`). It no longer returns `content_base64`.
+- New tool `tickets_upload_link`: a one-use signed upload URL (10 minutes) and the `curl`
+  command to send a file from disk. The upload is recorded like one from the board, as
+  the user who asked.
+- `tickets_attach` takes `content_text` as an alternative to `content_base64`.
+- New endpoints, under the existing files prefix so proxies need no change:
+  `GET /devtickets-files/signed/download/<token>/` and
+  `POST /devtickets-files/signed/upload/<token>/`. New setting `PUBLIC_URL` (defaults to
+  `BOARD_URL`'s origin). The `mcp` extra now installs Pillow and pypdf. Run `migrate`.
+
 ## [0.5.1] - 2026-12-15
 
 - A ticket's comments, history and *Reported by* line show how long ago each happened ("3 hours ago"),

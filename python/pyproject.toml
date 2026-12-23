@@ -25,8 +25,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The MCP tools are plain functions over the service layer; they need nothing extra.
-mcp = []
+# The MCP tools are plain functions over the service layer. Pillow downscales images
+# and pypdf reads PDFs for tickets_download; without them it hands out the link only.
+mcp = ["Pillow>=10", "pypdf>=4"]
 dev = ["pytest>=8", "pytest-django>=4.9", "ruff>=0.6"]
 
 [project.urls]

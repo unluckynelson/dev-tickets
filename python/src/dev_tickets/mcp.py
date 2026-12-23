@@ -11,6 +11,10 @@ for the model; a host should return it to the model as a tool error.
     from dev_tickets.mcp import register_tools
 
     register_tools(lambda name, description, schema, handler: server.add_tool(...))
+
+Files move through signed links (`signed.py`) so their bytes stay out of the model's
+context. A host that renders MCP content blocks passes `inline_images=True` and sends
+`content_blocks(result)`, so `tickets_download` can show a downscaled image.
 """
 
 from __future__ import annotations
@@ -18,7 +22,10 @@ from __future__ import annotations
 import base64
 import binascii
 import functools
+import io
+import json
 import mimetypes
+import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -26,7 +33,7 @@ from typing import Any
 from django.core.files.base import ContentFile
 from django.db.models import Q
 
-from . import service, states
+from . import conf, service, signed, states
 from .models import DevTicket, TicketAttachment, TicketLabel, TicketRelation
 from .notify import summary
 from .permissions import access_required
@@ -49,7 +56,13 @@ changed.
 
 To call someone in, mention them in a description or comment as
 @[Their Name](mention:<id>), with the id from tickets_team: they are told they were
-mentioned and follow the ticket from then on."""
+mentioned and follow the ticket from then on.
+
+Files: tickets_download gives a short-lived link to an attachment, plus its text or a
+picture where it can. If you can run shell commands, fetch the link with curl and open
+the file yourself. To attach a file you have on disk, ask tickets_upload_link for a link
+and run the curl command it returns; use tickets_attach with content_text for text you
+wrote yourself."""
 
 
 @dataclass(frozen=True)
@@ -280,32 +293,149 @@ class _Sized:
     size: int
 
 
-def attach(user, ticket, filename, content_base64, content_type=None) -> dict:
-    access_required(user)
-    row = service.ticket_or_refuse(ticket)
+def _filename(filename) -> str:
     name = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
     if not name:
         raise TicketError("filename must name the file, e.g. screenshot.png.")
-    text = "".join(str(content_base64 or "").split())
-    # Refuse an oversized file before decoding it: base64 is 4 characters per 3 bytes.
-    service.check_upload_size(_Sized(len(text) * 3 // 4 - text[-2:].count("=")))
-    try:
-        data = base64.b64decode(text, validate=True)
-    except (binascii.Error, ValueError):
-        raise TicketError("content_base64 is not valid base64.") from None
+    return name[-200:]
+
+
+def attach(
+    user, ticket, filename, content_base64=None, content_text=None, content_type=None
+) -> dict:
+    access_required(user)
+    row = service.ticket_or_refuse(ticket)
+    name = _filename(filename)
+    if (content_base64 is None) == (content_text is None):
+        raise TicketError(
+            "Give exactly one of content_text (for text) or content_base64 (for anything else)."
+        )
+    if content_text is not None:
+        data = str(content_text).encode("utf-8")
+        service.check_upload_size(_Sized(len(data)))
+        guessed = mimetypes.guess_type(name)[0] or "text/plain"
+    else:
+        text = "".join(str(content_base64).split())
+        # Refuse an oversized file before decoding it: base64 is 4 characters per 3 bytes.
+        service.check_upload_size(_Sized(len(text) * 3 // 4 - text[-2:].count("=")))
+        try:
+            data = base64.b64decode(text, validate=True)
+        except (binascii.Error, ValueError):
+            raise TicketError("content_base64 is not valid base64.") from None
+        guessed = mimetypes.guess_type(name)[0] or ""
     if not data:
         raise TicketError("The file is empty.")
     upload = ContentFile(data, name=name)
-    upload.content_type = content_type or mimetypes.guess_type(name)[0] or ""
+    upload.content_type = content_type or guessed
     service.add_attachment(row, user, upload)
     return ticket_detail(row)
 
 
-# Returned as text when they decode as UTF-8; everything else as base64.
-TEXT_TYPES = {"application/json", "application/xml", "application/x-yaml", "application/yaml"}
+def upload_link(user, ticket, filename, content_type=None) -> dict:
+    access_required(user)
+    row = service.ticket_or_refuse(ticket)
+    name = _filename(filename)
+    url = signed.upload_url(row, user, name, str(content_type or "")[:100])
+    return {
+        "ticket": row.identifier,
+        "filename": name,
+        "url": url,
+        "method": "POST",
+        "field": "file",
+        "expires_at": signed.expires_at(),
+        "single_use": True,
+        "max_mb": conf.get("MAX_ATTACHMENT_MB"),
+        "curl": f"curl -fsS -F {shlex.quote('file=@' + name)} {shlex.quote(url)}",
+        "how": "Run the curl command from the folder holding the file (or change the path "
+        "after @). The file is stored under the filename given here. It answers 201 with "
+        "the new attachment's id. The link works once and expires after "
+        f"{signed.LINK_SECONDS // 60} minutes.",
+        **_relative_note(url),
+    }
 
 
-def download(user, attachment) -> dict:
+def _relative_note(url: str) -> dict:
+    if url.startswith("/"):
+        return {"note": "This install's address is not configured (DEV_TICKETS PUBLIC_URL or "
+                "BOARD_URL), so the link is a path: prefix it with the site's address."}
+    return {}
+
+
+# Returned as text when they decode as UTF-8, along with every text/* type.
+TEXT_TYPES = {
+    "application/json", "application/xml", "application/x-yaml", "application/yaml",
+    "image/svg+xml", "application/x-ndjson", "application/csv",
+}  # fmt: skip
+TEXT_CHARS = 100_000
+PDF_CHARS = 20_000
+# The inline picture: long side and the most bytes of JPEG, so it stays well under what
+# an AI client takes in one tool result.
+IMAGE_SIDE = 1600
+IMAGE_BYTES = 200_000
+
+
+def preview_image(data: bytes) -> dict | None:
+    """The image downscaled to a JPEG of at most `IMAGE_BYTES`:
+    `{"data": <base64>, "mimeType": "image/jpeg", "width": .., "height": ..}`.
+    None when Pillow is not installed or cannot read it."""
+    try:
+        from PIL import Image, ImageOps
+    except ImportError:
+        return None
+    try:
+        with Image.open(io.BytesIO(data)) as opened:
+            image = ImageOps.exif_transpose(opened)
+            image.thumbnail((IMAGE_SIDE, IMAGE_SIDE))
+            if image.mode in ("RGBA", "LA", "P", "PA"):
+                image = image.convert("RGBA")
+                flat = Image.new("RGB", image.size, "white")
+                flat.paste(image, mask=image.getchannel("A"))
+                image = flat
+            elif image.mode != "RGB":
+                image = image.convert("RGB")
+            while True:
+                for quality in (80, 70, 60):
+                    out = io.BytesIO()
+                    image.save(out, "JPEG", quality=quality, optimize=True)
+                    if out.tell() <= IMAGE_BYTES:
+                        return {
+                            "data": base64.b64encode(out.getvalue()).decode("ascii"),
+                            "mimeType": "image/jpeg",
+                            "width": image.width,
+                            "height": image.height,
+                        }
+                if min(image.size) <= 64:
+                    return None
+                image = image.resize((image.width * 3 // 4, image.height * 3 // 4))
+    except Exception:  # noqa: BLE001 -- a file Pillow cannot read just gets no preview
+        return None
+
+
+def pdf_text(data: bytes) -> tuple[str, bool, bool] | None:
+    """The PDF's text (at most `PDF_CHARS`), whether it was cut, and whether any page had
+    text at all. None when pypdf is not installed or cannot read it."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        return None
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        parts, length, found = [], 0, False
+        for number, page in enumerate(reader.pages, 1):
+            text = (page.extract_text() or "").strip()
+            found = found or bool(text)
+            parts.append(f"--- page {number} ---\n{text}")
+            length += len(parts[-1])
+            if length > PDF_CHARS:
+                break
+    except Exception:  # noqa: BLE001 -- encrypted or broken: the link still works
+        return None
+    joined = "\n\n".join(parts)
+    cut = length > PDF_CHARS or len(parts) < len(reader.pages)
+    return joined[:PDF_CHARS], cut, found
+
+
+def download(user, attachment, inline_images=False) -> dict:
     access_required(user)
     row = (
         TicketAttachment.objects.filter(pk=attachment).select_related("ticket").first()
@@ -314,22 +444,70 @@ def download(user, attachment) -> dict:
     )
     if row is None or not row.file:
         raise TicketError(f"No attachment {attachment}; tickets_get lists a ticket's attachments.")
-    with row.file.open("rb") as f:
-        data = f.read()
+    url = signed.download_url(row, user)
     shown = {
         "attachment": str(row.pk),
         "ticket": row.ticket.identifier,
         "name": row.name,
         "content_type": row.content_type or None,
-        "size": len(data),
+        "size": row.size,
+        "url": url,
+        "expires_at": signed.expires_at(),
+        "curl": f"curl -fsS -o {shlex.quote(row.name)} {shlex.quote(url)}",
+        **_relative_note(url),
     }
-    kind = (row.content_type or "").split(";")[0].strip().lower()
-    if kind.startswith("text/") or kind in TEXT_TYPES:
+    kind = (row.content_type or mimetypes.guess_type(row.name)[0] or "").split(";")[0]
+    kind = kind.strip().lower()
+    textual = kind.startswith("text/") or kind in TEXT_TYPES
+    if not (textual or kind.startswith("image/") or kind == "application/pdf"):
+        return {**shown, "content": "Not shown inline: fetch the url to read it."}
+    with row.file.open("rb") as f:
+        data = f.read()
+    if textual:
         try:
-            return {**shown, "text": data.decode("utf-8")}
+            text = data.decode("utf-8")
         except UnicodeDecodeError:
-            pass
-    return {**shown, "content_base64": base64.b64encode(data).decode("ascii")}
+            return {**shown, "content": "Not valid UTF-8: fetch the url to read it."}
+        if len(text) > TEXT_CHARS:
+            return {
+                **shown, "text": text[:TEXT_CHARS],
+                "content": f"Only the first {TEXT_CHARS} characters of {len(text)} are "
+                "shown: fetch the url for the rest.",
+            }  # fmt: skip
+        return {**shown, "text": text}
+    if kind == "application/pdf":
+        found = pdf_text(data)
+        if found is None:
+            return {**shown, "content": "Its text could not be read here: fetch the url."}
+        text, cut, has_text = found
+        if not has_text:
+            return {**shown, "content": "The PDF has no text layer (a scan?): fetch the url."}
+        note = (
+            f"The PDF's text, cut at {PDF_CHARS} characters: fetch the url for all of it."
+            if cut else "The PDF's text; fetch the url for its layout and pictures."
+        )
+        return {**shown, "text": text, "content": note}
+    if not inline_images:
+        return {**shown, "content": "An image: fetch the url to see it."}
+    image = preview_image(data)
+    if image is None:
+        return {**shown, "content": "An image that could not be previewed: fetch the url."}
+    note = (
+        f"A {image['width']}x{image['height']} JPEG preview follows as an image; fetch the "
+        "url for the original."
+    )
+    return {**shown, "content": note, "image": image}
+
+
+def content_blocks(result: dict) -> list[dict]:
+    """A tool's result as MCP content blocks: the result as JSON text, then the image
+    `tickets_download` returns (when registered with `inline_images=True`)."""
+    rest = dict(result)
+    image = rest.pop("image", None)
+    blocks = [{"type": "text", "text": json.dumps(rest, indent=1, default=str)}]
+    if isinstance(image, dict) and image.get("data"):
+        blocks.append({"type": "image", "data": image["data"], "mimeType": image["mimeType"]})
+    return blocks
 
 
 def link(user, ticket, other, kind) -> dict:
@@ -427,21 +605,45 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "attach",
-        "Attach a file (a screenshot, log, PDF, ...) to a ticket as the signed-in user. "
-        "Send the file's bytes base64-encoded. Everyone following is told.",
+        "Attach a file to a ticket as the signed-in user; everyone following is told. "
+        "For text (markdown, a log, JSON) send it as content_text. For a small binary file "
+        "send content_base64. If you can run shell commands, prefer tickets_upload_link and "
+        "curl for any file you have on disk, above all images, PDFs and anything over a few "
+        "KB: the bytes then never pass through you. Give exactly one of content_text or "
+        "content_base64.",
         _schema({
             "ticket": TICKET,
-            "filename": _string("The file's name with its extension, e.g. screenshot.png."),
+            "filename": _string("The file's name with its extension, e.g. notes.md."),
+            "content_text": _string("The file's contents as text (stored as UTF-8)."),
             "content_base64": _string("The file's contents, base64-encoded."),
             "content_type": _string("MIME type; guessed from filename when omitted."),
-        }, ("ticket", "filename", "content_base64")),  # fmt: skip
+        }, ("ticket", "filename")),  # fmt: skip
         attach,
         read_only=False,
     ),
     Tool(
+        "upload_link",
+        "A one-use upload URL for one file on a ticket, valid 10 minutes, plus the exact curl "
+        "command to send it (multipart POST, field `file`). Use this when you can run shell "
+        "commands and the file is on disk: screenshots, PDFs, logs of any size. The upload "
+        "is recorded as the signed-in user, exactly like attaching it in the board, within "
+        "the same size limit.",
+        _schema({
+            "ticket": TICKET,
+            "filename": _string("The name to store it under, with its extension."),
+            "content_type": _string("MIME type; guessed from filename when omitted."),
+        }, ("ticket", "filename")),  # fmt: skip
+        upload_link,
+        read_only=False,
+    ),
+    Tool(
         "download",
-        "One attachment's contents, by its id from tickets_get: text files as text, "
-        "anything else (images, PDFs, ...) base64-encoded.",
+        "One attachment, by its id from tickets_get. Always returns a signed url (valid 10 "
+        "minutes, no login needed) and a curl command to save the file: if you can run "
+        "shell commands, fetch it and open the file with your own tools. The result also "
+        "carries what can be shown inline: text files as text, a PDF's extracted text "
+        "(capped), and an image as a downscaled picture where this server supports it. "
+        "Anything else is the link only.",
         _schema({"attachment": _string("The attachment's id.")}, ("attachment",)),
         download,
     ),
@@ -487,10 +689,16 @@ def _on_hub(handler: Callable[..., dict]) -> Callable[..., dict]:
 
 
 def register_tools(
-    register: Callable[[str, str, dict, Callable[..., dict]], Any], prefix: str = "tickets_"
+    register: Callable[[str, str, dict, Callable[..., dict]], Any], prefix: str = "tickets_",
+    inline_images: bool = False,
 ) -> list[str]:
     """Hand every tool to the host's `register(name, description, input_schema, handler)`.
     Returns the names registered.
+
+    `inline_images=True` makes `tickets_download` put a downscaled image in its result
+    under `"image"`. Pass it only if the host turns results into content blocks with
+    `content_blocks`, so the picture reaches the model as an image block; a host that
+    sends the whole result as JSON text would hand the model base64 instead.
 
     Not in client mode: tickets live on the hub, so connect assistants to the hub. Hosts
     register at import, before a database may be reached, so only a mode fixed in
@@ -504,6 +712,10 @@ def register_tools(
     names = []
     for tool in TOOLS:
         name = f"{prefix}{tool.name}"
-        register(name, tool.description, tool.input_schema, _on_hub(tool.handler))
+        handler = tool.handler
+        if handler is download and inline_images:
+            handler = functools.partial(download, inline_images=True)
+            functools.update_wrapper(handler, download)
+        register(name, tool.description, tool.input_schema, _on_hub(handler))
         names.append(name)
     return names
