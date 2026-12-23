@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
 - AI assistants can see screenshots and move files without the bytes passing through the
   model. `tickets_download` now returns a signed link to the one attachment (10 minutes,
   no login) and a `curl` command. Alongside it come text files as text, a PDF's extracted
